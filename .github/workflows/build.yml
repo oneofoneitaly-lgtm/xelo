@@ -58,13 +58,14 @@ jobs:
           $src = (Get-ChildItem C:\xelo\seed-vc\examples\source\*.wav | Select-Object -First 1).FullName
           $ref = (Get-ChildItem C:\xelo\seed-vc\examples\reference\*.wav | Select-Object -First 1).FullName
           New-Item -ItemType Directory C:\xelo\voce -Force | Out-Null
-          # sorgente lunga: prova anche il taglio a pezzi nelle pause
-          & C:\xelo\bin\ffmpeg.exe -y -loglevel error -stream_loop -1 -i $src -t 20 long.wav
-          $src = (Resolve-Path long.wav).Path
-          Copy-Item $ref C:\xelo\voce\la_mia_voce.wav
+          # sorgente di 18 s: serve solo alla voce, per provare il taglio a pezzi
+          & C:\xelo\bin\ffmpeg.exe -y -loglevel error -stream_loop -1 -i $src -t 18 long.wav
+          $long = (Resolve-Path long.wav).Path
           $all = @{has_beat=$true; doubles=$true; echo=$true; noise=$true; polish=$true; pitch="0"; steps=4; lyrics="[Strofa]`nquesta è una prova del testo`ncon una seconda riga"}
           foreach ($mode in "split","clean","voice","mix","guide") {
-            @{mode=$mode; input=$src; beat=$(if ($mode -eq "guide") { $src } else { $null }); output_dir="C:\out"; options=$all} | ConvertTo-Json | Set-Content job.json -Encoding utf8NoBOM
+            $all.has_beat = $mode -in "clean","mix"
+            $all.doubles = $all.echo = $all.noise = $mode -eq "clean"
+            @{mode=$mode; input=$(if ($mode -eq "voice") { $long } else { $src }); beat=$(if ($mode -eq "guide") { $src } else { $null }); output_dir="C:\out"; options=$all} | ConvertTo-Json | Set-Content job.json -Encoding utf8NoBOM
             & $py C:\xelo\app\worker.py --job job.json
             if ($LASTEXITCODE -ne 0) { exit 1 }
           }
