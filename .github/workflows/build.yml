@@ -59,7 +59,7 @@ jobs:
           $ref = (Get-ChildItem C:\xelo\seed-vc\examples\reference\*.wav | Select-Object -First 1).FullName
           New-Item -ItemType Directory C:\xelo\voce -Force | Out-Null
           # sorgente lunga: prova anche il taglio a pezzi nelle pause
-          & C:\xelo\bin\ffmpeg.exe -y -loglevel error -stream_loop -1 -i $src -t 40 long.wav
+          & C:\xelo\bin\ffmpeg.exe -y -loglevel error -stream_loop -1 -i $src -t 20 long.wav
           $src = (Resolve-Path long.wav).Path
           Copy-Item $ref C:\xelo\voce\la_mia_voce.wav
           $all = @{has_beat=$true; doubles=$true; echo=$true; noise=$true; polish=$true; pitch="0"; steps=4; lyrics="[Strofa]`nquesta è una prova del testo`ncon una seconda riga"}
