@@ -10,13 +10,99 @@ PROFILES = {
     "maj": [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88],
     "min": [6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17],
 }
+
+def _style(autotune, speed, reverb, delay, air, drive=0, double=0, division=1.0, lofi=False):
+    """autotune/riverbero/delay/air/saturazione/doppia in %, speed in ms (0 = robotico),
+    division = eco in quarti del beat."""
+    return dict(autotune=autotune, speed=speed, reverb=reverb, delay=delay, air=air,
+                drive=drive, double=double, division=division, lofi=lofi)
+
+
 PRESETS = {
-    # autotune %, velocità (ms: 0 = effetto robotico), riverbero %, delay %, air %
-    "Melodic": (75, 60, 30, 15, 45),
-    "Trap (hard autotune)": (100, 0, 22, 22, 55),
-    "Natural": (45, 120, 18, 0, 25),
-    "Atmospheric": (80, 40, 55, 35, 70),
+    "Melodic": _style(75, 60, 30, 15, 45),
+    "Trap (hard autotune)": _style(100, 0, 22, 22, 55, drive=15, double=25),
+    "Drill": _style(65, 20, 14, 12, 35, drive=30, double=30, division=0.5),
+    "Rap / Hip-hop": _style(20, 80, 10, 8, 30, drive=20, division=0.5),
+    "Pop": _style(70, 35, 28, 14, 60, double=35),
+    "R&B": _style(60, 90, 42, 20, 55, double=20, division=0.75),
+    "Reggaeton": _style(90, 15, 24, 24, 45, drive=10, double=20, division=0.75),
+    "Rock": _style(25, 100, 26, 10, 30, drive=55, double=25, division=0.5),
+    "Indie": _style(35, 110, 45, 18, 30, drive=15, division=0.75),
+    "Lo-fi": _style(50, 50, 30, 22, 0, drive=35, division=0.75, lofi=True),
+    "Natural": _style(45, 120, 18, 0, 25),
+    "Atmospheric": _style(80, 40, 55, 35, 70, double=30),
 }
+FLOWS = {"original": "As sung", "grid": "Tight on the beat",
+         "laid": "Laid back", "push": "Pushed ahead"}
+
+
+def apply_flow(voice, sr, beat, flow):
+    """Cambia il 'tempo' del cantato senza toccare parole e note.
+
+    grid: avvicina l'inizio di ogni frase alla griglia dei sedicesimi del beat (max 100 ms);
+    laid / push: tutta la voce un filo dietro o davanti."""
+    if flow == "laid" or flow == "push":
+        shift = int(sr * (0.035 if flow == "laid" else -0.025))
+        if shift > 0:
+            return np.concatenate([np.zeros((shift, voice.shape[1]), np.float32), voice])
+        return voice[-shift:]
+    if flow != "grid" or beat is None:
+        return voice
+    import librosa
+    beats = librosa.beat.beat_track(y=beat.mean(axis=1), sr=sr, units="samples")[1]
+    if len(beats) < 4:
+        return voice
+    grid = np.concatenate([np.linspace(a, b, 4, endpoint=False)
+                           for a, b in zip(beats[:-1], beats[1:])])
+    hop = int(sr * 0.01)
+    rms = au._frame_rms(voice.mean(axis=1), hop)
+    loud = rms > max(rms.max() * 0.05, 2e-3)
+    phrases = []
+    for index in np.flatnonzero(loud):
+        if phrases and index - phrases[-1][1] <= 12:  # pause sotto 120 ms: stessa frase
+            phrases[-1][1] = index + 1
+        else:
+            phrases.append([index, index + 1])
+    out = np.zeros((len(voice) + sr, voice.shape[1]), np.float32)
+    used = 0
+    for start, end in phrases:
+        a, b = max(0, start * hop - hop * 3), min(len(voice), end * hop + hop * 5)
+        onset = start * hop
+        target = grid[np.argmin(np.abs(grid - onset))]
+        shift = int(target - onset) if abs(target - onset) <= sr * 0.1 else 0
+        at = max(a + shift, used)
+        piece = voice[a:b].copy()
+        fade = min(hop, len(piece) // 2)
+        if fade:
+            ramp = np.linspace(0, 1, fade, dtype=np.float32)[:, None]
+            piece[:fade] *= ramp
+            piece[-fade:] *= ramp[::-1]
+        piece = piece[: len(out) - at]
+        out[at : at + len(piece)] += piece
+        used = at + len(piece) - hop * 2
+    return out[: len(voice)]
+
+
+def saturate(x, drive):
+    """Calore/grinta, a volume invariato."""
+    if drive <= 0:
+        return x
+    gain = 1 + drive / 100 * 5
+    peak = float(np.abs(x).max()) or 1.0
+    return (np.tanh(x / peak * gain) / np.tanh(gain) * peak).astype(np.float32)
+
+
+def doubler(x, sr, amount):
+    """Due copie leggermente scordate ai lati: voce più larga. x mono -> stereo."""
+    from pedalboard import PitchShift
+    stereo = np.repeat(x, 2, axis=1)
+    if amount <= 0:
+        return stereo
+    for channel, (cents, late) in enumerate(((-9, 0.017), (9, 0.026))):
+        copy = _board(PitchShift(cents / 100))(x, sr)[:, 0]
+        offset = int(sr * late)
+        stereo[offset:, channel] += copy[: len(x) - offset] * (amount / 100 * 0.6)
+    return stereo
 
 
 def detect_key(data, sr):
@@ -115,9 +201,11 @@ def _board(*plugins):
     return lambda x, sr: board(x.T.astype(np.float32), sr).T
 
 
-def process_voice(voice, sr, root, mode, amount, speed_ms, reverb, delay, bpm=120.0, air=40):
+def process_voice(voice, sr, root, mode, amount, speed_ms, reverb, delay, bpm=120.0, air=40,
+                  drive=0, double=0, division=1.0, lofi=False):
     """Voce secca -> voce mixata stereo. amount/reverb/delay/air vanno da 0 a 100."""
-    from pedalboard import Compressor, Delay, HighpassFilter, PeakFilter, Reverb
+    from pedalboard import (Compressor, Delay, HighpassFilter, LowpassFilter, PeakFilter,
+                            Reverb)
     x = voice.mean(axis=1, keepdims=True)
     peak = float(np.abs(x).max())
     if peak < 1e-4:
@@ -127,16 +215,20 @@ def process_voice(voice, sr, root, mode, amount, speed_ms, reverb, delay, bpm=12
     x = _board(HighpassFilter(90),
                PeakFilter(300, gain_db=-2.5, q=1.0),
                PeakFilter(3500, gain_db=2.0, q=0.8))(x, sr)
+    x = saturate(x, drive)
     x = deess(x, sr)
     x = _board(Compressor(threshold_db=-20, ratio=3, attack_ms=8, release_ms=90),
                Compressor(threshold_db=-14, ratio=2, attack_ms=2, release_ms=60))(x, sr)
     x = add_air(x, sr, air)
-    dry = np.repeat(x, 2, axis=1)
+    if lofi:  # suono 'vecchia radio'
+        x = _board(HighpassFilter(280), HighpassFilter(280), LowpassFilter(4200),
+                   LowpassFilter(4200))(x, sr)
+    dry = doubler(x, sr, double)
     tail = np.zeros((sr * 2, 2), np.float32)
     feed = np.concatenate([dry, tail])
     out = feed.copy()
     if delay > 0:
-        echo = _board(Delay(60.0 / bpm, feedback=0.3, mix=1.0), HighpassFilter(300))(feed, sr)
+        echo = _board(Delay(60.0 / bpm * division, feedback=0.3, mix=1.0), HighpassFilter(300))(feed, sr)
         out += echo * (delay / 100 * 0.5)
     if reverb > 0:
         wet = _board(Reverb(room_size=0.35 + reverb / 100 * 0.45, damping=0.5,

@@ -23,6 +23,7 @@ import audio_utils as au
 import fx
 import paths
 import theme
+from guide import Recorder
 from i18n import LANGUAGES, language, note, set_language, tr
 from onboarding import Onboarding, detected_language
 from widgets import Logo, Switch, logo_pixmap, nav_icon
@@ -316,6 +317,16 @@ class VoicePage(Page, CleanOptions):
         self.save_profile(data, sr)
 
 
+STYLE_EXTRAS = ("drive", "double", "division", "lofi")  # parte dello stile senza cursore
+
+
+def flow_combo():
+    combo = QComboBox()
+    for key, text in fx.FLOWS.items():
+        combo.addItem(tr(text), key)
+    return combo
+
+
 class MixPage(Page):
     def __init__(self, app):
         super().__init__(app, "mix", "Vocal mix",
@@ -337,7 +348,8 @@ class MixPage(Page):
             for i in range(12):
                 self.key.addItem(f"{note(i)} {tr(text)}", f"{i}:{mode}")
         rows = [self.has_beat]
-        for text, combo in (("Style", self.preset), ("Key", self.key)):
+        self.flow = flow_combo()
+        for text, combo in (("Style", self.preset), ("Flow", self.flow), ("Key", self.key)):
             r = QHBoxLayout()
             r.addWidget(label(tr(text), wrap=False))
             r.addStretch()
@@ -368,18 +380,72 @@ class MixPage(Page):
         self.apply_preset()
 
     def apply_preset(self, *_):
-        amount, self.speed, reverb, delay, air = fx.PRESETS[self.preset.currentData()]
-        for key, value in (("autotune", amount), ("reverb", reverb), ("delay", delay),
-                           ("air", air)):
-            self.sliders[key].setValue(value)
+        self.style_values = fx.PRESETS[self.preset.currentData()]
+        for key in ("autotune", "reverb", "delay", "air"):
+            self.sliders[key].setValue(self.style_values[key])
 
     def extra(self):
         return {"beat": self.beat.path} if not self.has_beat.isChecked() else {}
 
     def options(self):
         return {"has_beat": self.has_beat.isChecked(), "key": self.key.currentData(),
-                "speed": self.speed,
+                "speed": self.style_values["speed"], "flow": self.flow.currentData(),
+                **{k: self.style_values[k] for k in STYLE_EXTRAS},
                 **{k: s.value() for k, s in self.sliders.items()}}
+
+
+class GuidePage(Page):
+    def __init__(self, app):
+        super().__init__(app, "guide", "From a voice note",
+                         "Sing or rap the flow, add the words: Xelo builds the track.",
+                         "CREATE MY TRACK")
+
+    def build(self):
+        self.beat = DropZone("Drop the beat here (optional)")
+        self.beat.changed.connect(self.app.refresh)
+        self.box.addWidget(self.beat)
+        self.recorder = Recorder(lambda: self.beat.path, self.app.refresh, self.drop.set_path)
+        row = QHBoxLayout()
+        row.addWidget(self.recorder)
+        row.addStretch()
+        tip = label(tr("Use headphones: the beat plays while you record, so you stay in time. "
+                       "Or drop a voice note above. Every word must be said in the guide."),
+                    "muted")
+        self.box.insertWidget(2, card(tip, row))
+
+        self.lyrics = QPlainTextEdit()
+        self.lyrics.setPlaceholderText(tr("Paste the words here, one line per verse (optional)"))
+        self.lyrics.setFixedHeight(120)
+        self.box.addWidget(card(label("<b>" + tr("Song lyrics") + "</b>"), self.lyrics))
+
+        self.already_me = check(tr("The guide is already my voice (no AI: clearest words)"), False)
+        self.already_me.toggled.connect(self.app.refresh)
+        self.preset = QComboBox()
+        for name in fx.PRESETS:
+            self.preset.addItem(tr(name), name)
+        self.flow = flow_combo()
+        rows = [self.already_me]
+        for text, combo in (("Style", self.preset), ("Flow", self.flow)):
+            r = QHBoxLayout()
+            r.addWidget(label(tr(text), wrap=False))
+            r.addStretch()
+            r.addWidget(combo)
+            rows.append(r)
+        self.box.addWidget(card(*rows))
+
+    def ready(self):
+        recording = self.recorder.take is not None
+        has_voice = self.already_me.isChecked() or paths.profile().is_file()
+        return super().ready() and has_voice and not recording
+
+    def extra(self):
+        return {"beat": self.beat.path}
+
+    def options(self):
+        return {**fx.PRESETS[self.preset.currentData()], "flow": self.flow.currentData(),
+                "already_me": self.already_me.isChecked(), "lyrics": self.lyrics.toPlainText(),
+                "echo": True, "noise": True, "pitch": "0",
+                "steps": int(self.app.settings.value("steps", 30)), "key": "auto"}
 
 
 class SettingsPage(QScrollArea):
@@ -457,11 +523,12 @@ class Main(QMainWindow):
         sbox.addLayout(head)
         sbox.addSpacing(26)
         self.stack = QStackedWidget()
-        self.pages = [SplitPage(self), CleanPage(self), VoicePage(self), MixPage(self),
-                      SettingsPage(self)]
+        self.pages = [SplitPage(self), CleanPage(self), VoicePage(self), GuidePage(self),
+                      MixPage(self), SettingsPage(self)]
         self.nav = []
         group = QButtonGroup(self)
-        names = (("split", "Split"), ("clean", "Clean"), ("voice", "My voice"), ("mix", "Mix"),
+        names = (("split", "Split"), ("clean", "Clean"), ("voice", "My voice"), ("guide", "Voice note"),
+                 ("mix", "Mix"),
                  ("settings", "Settings"))
         for i, ((kind, text), page) in enumerate(zip(names, self.pages)):
             button = QPushButton("  " + tr(text), objectName="nav")
@@ -476,7 +543,7 @@ class Main(QMainWindow):
                 sbox.addStretch()
             sbox.addWidget(button)
             self.stack.addWidget(page)
-        start = 4 if show_settings else 0
+        start = len(self.pages) - 1 if show_settings else 0
         self.nav[start].setChecked(True)
         self.stack.setCurrentIndex(start)
         sbox.addSpacing(12)

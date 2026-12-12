@@ -22,6 +22,9 @@ Xelo si aggiorna da solo: a ogni apertura controlla se c'è una versione nuova.
   con lo stesso flow, ritmo e intonazione, anche già rimesso sul beat.
 
   Se incolli il testo, le parole escono più chiare.
+- **Da vocale**: registra la guida (il beat suona in cuffia) o trascina un vocale, incolla il testo
+  → pezzo mixato con la tua voce.
+  Stili: Melodico, Trap, Drill, Rap, Pop, R&B, Reggaeton, Rock, Indie, Lo-fi, Naturale, Atmosferico.
 - **Mix**: autotune (tonalità automatica), EQ, de-esser, compressore, delay, riverbero, air e master;
   voce + beat → `Mix finale.wav`.
 

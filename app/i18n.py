@@ -140,6 +140,19 @@ STRINGS = {
     'Song with your voice': ('Canzone con la tua voce', 'Canción con tu voz', 'Chanson avec votre voix', 'Song mit deiner Stimme'),
     'Mixed vocals': ('Voce mixata', 'Voz mezclada', 'Voix mixée', 'Gemischte Stimme'),
     'Final mix': ('Mix finale', 'Mezcla final', 'Mix final', 'Finaler Mix'),
+    'Voice note': ('Da vocale', 'Desde audio', 'Depuis un vocal', 'Sprachnotiz'),
+    'From a voice note': ('Crea da un vocale', 'Crear desde un audio', 'Créer depuis un vocal', 'Aus Sprachnotiz erstellen'),
+    'Sing or rap the flow, add the words: Xelo builds the track.': ('Canta o rappa il flow, aggiungi il testo: Xelo costruisce il pezzo.', 'Canta o rapea el flow, añade la letra: Xelo crea el tema.', 'Chantez le flow, ajoutez les paroles : Xelo construit le morceau.', 'Flow einsingen, Text dazu: Xelo baut den Track.'),
+    'CREATE MY TRACK': ('CREA IL MIO PEZZO', 'CREAR MI TEMA', 'CRÉER MON MORCEAU', 'MEINEN TRACK ERSTELLEN'),
+    '●  Record the guide': ('●  Registra la guida', '●  Grabar la guía', '●  Enregistrer le guide', '●  Guide aufnehmen'),
+    'Use headphones: the beat plays while you record, so you stay in time. Or drop a voice note above. Every word must be said in the guide.': ('Usa le cuffie: il beat suona mentre registri, così resti a tempo. Oppure trascina sopra un vocale. Ogni parola va detta nella guida.', 'Usa auriculares: la base suena mientras grabas. O suelta arriba un audio. Cada palabra debe decirse en la guía.', "Utilisez un casque : l'instru joue pendant l'enregistrement. Ou déposez un vocal ci-dessus. Chaque mot doit être dit dans le guide.", 'Kopfhörer nutzen: der Beat läuft bei der Aufnahme. Oder oben eine Sprachnotiz ablegen. Jedes Wort muss im Guide vorkommen.'),
+    'The guide is already my voice (no AI: clearest words)': ('La guida è già la mia voce (senza AI: parole più chiare)', 'La guía ya es mi voz (sin IA: palabras más claras)', 'Le guide est déjà ma voix (sans IA : mots plus clairs)', 'Der Guide ist schon meine Stimme (ohne KI: klarste Worte)'),
+    'As sung': ("Come l'ho cantato", 'Como lo canté', 'Comme chanté', 'Wie gesungen'),
+    'Tight on the beat': ('Preciso sul beat', 'Clavado a la base', "Calé sur l'instru", 'Genau auf dem Beat'),
+    'Laid back': ('Rilassato (indietro)', 'Relajado (atrás)', 'Décontracté (en retrait)', 'Entspannt (dahinter)'),
+    'Pushed ahead': ('Spinto (in anticipo)', 'Adelantado', 'En avance', 'Nach vorne'),
+    'Flow': ('Flow', 'Flow', 'Flow', 'Flow'),
+    'Adjusting the flow': ('Sistemo il flow', 'Ajustando el flow', 'Ajustement du flow', 'Flow wird angepasst'),
 }
 
 

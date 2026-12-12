@@ -112,9 +112,14 @@ class Engine:
         name = f"{note(root)} {tr('major' if mode == 'maj' else 'minor')}"
         emit("step", text=tr("Autotune and effects ({})", name))
         bpm = fx.detect_bpm(beat, sr) if beat is not None else 120.0
+        if beat is not None and opts.get("flow", "original") != "original":
+            emit("step", text=tr("Adjusting the flow"))
+        data = fx.apply_flow(data, sr, beat, opts.get("flow", "original"))
         processed = fx.process_voice(data, sr, root, mode, opts.get("autotune", 75),
                                      opts.get("speed", 60), opts.get("reverb", 30),
-                                     opts.get("delay", 15), bpm, opts.get("air", 40))
+                                     opts.get("delay", 15), bpm, opts.get("air", 40),
+                                     **{k: opts[k] for k in ("drive", "double", "division", "lofi")
+                                        if k in opts})
         out = self.work / "voice_fx.wav"
         au.write(out, processed * (0.89 / max(float(abs(processed).max()), 1e-6)), sr)
         results = {tr("Mixed vocals"): out}
@@ -124,6 +129,21 @@ class Engine:
             au.write(final, fx.master(processed, beat, sr, opts.get("voice_db", 0)), sr)
             results[tr("Final mix")] = final
         return results
+
+    def from_guide(self, guide, profile, beat_file, opts):
+        """Guida cantata + testo -> voce (tua), effetti e mix sul beat."""
+        voice = self.clean(guide, opts)
+        text, spans = opts.get("lyrics", "").strip(), []
+        if text:
+            emit("step", text=tr("Following the lyrics word by word"))
+            import lyrics
+            spans = lyrics.align(str(voice), text)
+            voice = lyrics.apply(voice, self.work / "clear.wav", spans, 0.7)
+        if not opts.get("already_me"):
+            voice = self.convert(voice, profile, opts)
+            if spans:
+                voice = lyrics.apply(voice, self.work / "converted_clear.wav", spans, 0.8)
+        return {tr("Your voice"): voice, **self.mix(voice, beat_file, opts)}
 
     def convert(self, voice, profile, opts):
         emit("step", text=tr("Turning it into your voice (same flow and melody)"))
@@ -152,10 +172,11 @@ def run(job):
     source = Path(job["input"])
     if not source.is_file():
         raise RuntimeError(tr("File not found: {}", source))
-    mode = job["mode"]  # split | clean | voice | mix
+    mode = job["mode"]  # split | clean | voice | mix | guide
     opts = job.get("options", {})
     profile = paths.profile()
-    if mode == "voice" and not profile.is_file():
+    needs_profile = mode == "voice" or (mode == "guide" and not opts.get("already_me"))
+    if needs_profile and not profile.is_file():
         raise RuntimeError(tr("Record or import your voice first."))
 
     with tempfile.TemporaryDirectory(prefix="xelo_", ignore_cleanup_errors=True) as tmp:
@@ -197,6 +218,12 @@ def run(job):
                 au.write(mixed, au.mix(v, b, sr, original), sr)
                 results[tr("Song with your voice")] = mixed
                 results[tr("Beat")] = beat
+        elif mode == "guide":
+            beat_wav = None
+            if job.get("beat"):
+                beat_wav = Path(tmp) / "beat_in.wav"
+                to_wav(job["beat"], beat_wav)
+            results = engine.from_guide(voice, profile, beat_wav, opts)
         elif mode == "mix":
             beat_wav = None
             if job.get("beat"):

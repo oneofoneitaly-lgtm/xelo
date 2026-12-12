@@ -51,3 +51,27 @@ def test_air_boosts_top_end_only():
     y = fx.add_air(x, SR, 80)
     assert level(y, 14000) > level(x, 14000) * 1.8
     assert abs(level(y, 300) / level(x, 300) - 1) < 0.05
+
+
+def test_every_style_renders():
+    voice = tone(300, 1.0)
+    for name, style in fx.PRESETS.items():
+        values = dict(style)
+        out = fx.process_voice(voice, SR, 0, "maj", values.pop("autotune"), values.pop("speed"),
+                               values.pop("reverb"), values.pop("delay"), 120, **values)
+        assert out.shape == (SR * 3, 2) and np.isfinite(out).all(), name
+        assert 0.05 < np.abs(out).max() < 4, name
+
+
+def test_flow_moves_phrases_to_grid():
+    beat = np.zeros((SR * 8, 2), np.float32)
+    for k in range(16):  # 120 bpm
+        beat[k * SR // 2 : k * SR // 2 + 800] = 0.8
+    voice = np.zeros((SR * 8, 1), np.float32)
+    start = int(2.56 * SR)  # 60 ms dopo il battito
+    voice[start : start + SR // 2] = tone(220, 0.5)
+    out = fx.apply_flow(voice, SR, beat, "grid")
+    onset = np.flatnonzero(np.abs(out[:, 0]) > 0.02)[0]
+    assert out.shape == voice.shape and abs(onset - start) > SR * 0.02
+    assert fx.apply_flow(voice, SR, beat, "original") is voice
+    assert len(fx.apply_flow(voice, SR, beat, "laid")) > len(voice)

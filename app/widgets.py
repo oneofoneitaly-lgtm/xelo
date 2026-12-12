@@ -70,6 +70,9 @@ def nav_icon(kind):
             p.drawRoundedRect(QRectF(14, 5, 12, 20), 6, 6)
             p.drawArc(QRectF(8, 9, 24, 23), 180 * 16, 180 * 16)
             p.drawLine(20, 32, 20, 36)
+        elif kind == "guide":
+            for x, h in ((7, 8), (14, 22), (21, 12), (28, 28), (35, 14)):
+                p.drawLine(x, int(20 - h / 2), x, int(20 + h / 2))
         elif kind == "mix":
             for x, y in ((9, 26), (20, 12), (31, 21)):
                 p.drawLine(x, 6, x, 34)
