@@ -14,7 +14,7 @@ from PySide6.QtCore import QProcess, QProcessEnvironment, QSettings, Qt, QTimer,
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox, QFileDialog,
-                               QFrame, QHBoxLayout, QLabel, QMainWindow, QMessageBox,
+                               QFrame, QHBoxLayout, QLabel, QMainWindow, QMessageBox, QPlainTextEdit,
                                QProgressBar, QPushButton, QScrollArea, QSlider, QStackedWidget,
                                QVBoxLayout, QWidget)
 
@@ -27,6 +27,7 @@ AUDIO_EXT = (".wav", ".mp3", ".flac", ".m4a", ".ogg", ".opus", ".aac", ".aiff",
 FILTER = "Audio e video (" + " ".join("*" + e for e in AUDIO_EXT) + ")"
 
 STYLE = """
+QPlainTextEdit { background: #000; border: 1px solid #333; border-radius: 8px; padding: 6px; }
 QSlider { background: transparent; }
 QSlider::groove:horizontal { height: 4px; background: #333; border-radius: 2px; }
 QSlider::sub-page:horizontal { background: #fff; border-radius: 2px; }
@@ -87,6 +88,11 @@ def check(text, on=True):
     box = QCheckBox(text)
     box.setChecked(on)
     return box
+
+
+def version():
+    file = Path(__file__).with_name("VERSION")
+    return file.read_text().strip() if file.is_file() else "dev"
 
 
 class DropZone(QFrame):
@@ -257,12 +263,19 @@ class VoicePage(Page, CleanOptions):
             r.addWidget(combo)
             rows.append(r)
         self.box.addWidget(card(*rows))
+        self.lyrics = QPlainTextEdit()
+        self.lyrics.setPlaceholderText("Incolla qui le parole, una riga per verso (facoltativo)")
+        self.lyrics.setFixedHeight(120)
+        hint = label("Con il testo Xelo trova ogni parola, alza quelle mangiate e rende più "
+                     "nitide le consonanti. Scrivi i numeri in lettere.", "muted")
+        self.box.addWidget(card(label("<b>Testo della canzone</b>"), hint, self.lyrics))
         self.add_clean()
         self.update_profile()
 
     def options(self):
         return {**self.clean_values(), "pitch": self.pitch.currentData(),
-                "steps": self.quality.currentData()}
+                "steps": self.quality.currentData(),
+                "lyrics": self.lyrics.toPlainText()}
 
     def ready(self):
         return super().ready() and paths.profile().is_file() and self.stream is None
@@ -437,7 +450,7 @@ class Main(QMainWindow):
         sbox.addWidget(self.out_label)
         sbox.addWidget(out_btn)
         sbox.addSpacing(10)
-        sbox.addWidget(label("by @Adryh01", "muted"))
+        sbox.addWidget(label(f"by @Adryh01  ·  v{version()}", "muted"))
         layout.addWidget(side)
 
         right = QVBoxLayout()

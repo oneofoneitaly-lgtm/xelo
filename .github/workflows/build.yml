@@ -18,6 +18,9 @@ jobs:
           python-version: "3.11"
       - run: pip install pyinstaller==6.11.1 uv==0.8.17 numpy scipy soundfile pytest librosa praat-parselmouth==0.4.6 pedalboard==0.9.17
       - run: pytest -q tests
+      - name: Numero versione
+        shell: pwsh
+        run: Set-Content app/VERSION "1.0.${{ github.run_number }}" -NoNewline
       - name: Compila Xelo.exe
         shell: pwsh
         run: |
@@ -55,7 +58,7 @@ jobs:
           $ref = (Get-ChildItem C:\xelo\seed-vc\examples\reference\*.wav | Select-Object -First 1).FullName
           New-Item -ItemType Directory C:\xelo\voce -Force | Out-Null
           Copy-Item $ref C:\xelo\voce\la_mia_voce.wav
-          $all = @{has_beat=$true; doubles=$true; echo=$true; noise=$true; polish=$true; pitch="auto"; steps=4}
+          $all = @{has_beat=$true; doubles=$true; echo=$true; noise=$true; polish=$true; pitch="auto"; steps=4; lyrics="[Strofa]`nquesta è una prova del testo`ncon una seconda riga"}
           foreach ($mode in "split","clean","voice","mix") {
             @{mode=$mode; input=$src; output_dir="C:\out"; options=$all} | ConvertTo-Json | Set-Content job.json -Encoding utf8NoBOM
             & $py C:\xelo\app\worker.py --job job.json

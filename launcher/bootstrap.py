@@ -16,6 +16,7 @@ FROZEN = getattr(sys, "frozen", False)
 BUNDLE = Path(sys._MEIPASS) if FROZEN else Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BUNDLE / "app"))
 import paths  # noqa: E402
+import update  # noqa: E402
 
 SEEDVC_COMMIT = "51383efd921027683c89e5348211d93ff12ac2a8"
 SEEDVC_URL = f"https://codeload.github.com/Plachtaa/seed-vc/zip/{SEEDVC_COMMIT}"
@@ -140,6 +141,63 @@ def launch():
                      env=child_env(), cwd=str(app))
 
 
+def self_update():
+    """Se c'è una versione nuova la scarica e riavvia. Senza internet va avanti e basta."""
+    if not FROZEN:
+        return False
+    exe = Path(sys.executable)
+    update.cleanup(exe)
+    if os.environ.pop("XELO_UPDATED", None):
+        return False
+    try:
+        file = BUNDLE / "app" / "VERSION"
+        found = update.check(file.read_text().strip() if file.is_file() else "")
+        if not found:
+            return False
+        url, sha256, version = found
+        download_window(exe, url, sha256, version)
+        update.restart(exe, sys.argv[1:])
+        return True
+    except Exception:
+        paths.home().mkdir(parents=True, exist_ok=True)
+        (paths.home() / "update.log").write_text(traceback.format_exc(), encoding="utf-8")
+        return False
+
+
+def download_window(exe, url, sha256, version):
+    import tkinter as tk
+    root = tk.Tk()
+    root.title("Xelo")
+    root.geometry("360x120")
+    root.configure(bg="#0a0a0a")
+    tk.Label(root, text=f"Aggiorno Xelo alla versione {version}…", bg="#0a0a0a", fg="white",
+             font=("Segoe UI", 11, "bold")).pack(expand=True)
+    result = queue.Queue()
+
+    def work():
+        try:
+            with urllib.request.urlopen(url, timeout=60) as response:
+                update.swap(exe, response.read(), sha256)
+            result.put(None)
+        except Exception as exc:
+            result.put(exc)
+
+    threading.Thread(target=work, daemon=True).start()
+    root.after(200, lambda: poll())
+
+    def poll():
+        if result.empty():
+            root.after(200, poll)
+        else:
+            root.quit()
+
+    root.mainloop()
+    root.destroy()
+    error = result.get_nowait() if not result.empty() else RuntimeError("Aggiornamento annullato")
+    if error:
+        raise error
+
+
 def setup_window(installer):
     import tkinter as tk
     root = tk.Tk()
@@ -207,6 +265,8 @@ def setup_window(installer):
 def main():
     force_cpu = "--cpu" in sys.argv
     headless = "--install-only" in sys.argv
+    if not headless and self_update():
+        return
     installer = Installer(print, force_cpu)
     if headless:  # usato dai test automatici
         paths.home().mkdir(parents=True, exist_ok=True)

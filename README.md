@@ -10,12 +10,15 @@ Separa voce e beat, pulisce la voce e trasforma un cantato nella tua voce. Tutto
 Requisiti: Windows 10/11 a 64 bit, 8 GB di RAM (meglio 16), 15 GB liberi.
 Con una scheda NVIDIA è molto più veloce; senza funziona lo stesso, ma la voce richiede parecchi minuti.
 
+Xelo si aggiorna da solo: a ogni apertura controlla se c'è una versione nuova.
+
 ## Uso
 - **Separa**: trascina la canzone → `Voce.wav` e `Beat.wav`.
 - **Pulisci**: toglie doppie, eco, riverbero, rumori e sporco.
 - **La mia voce**: registra la tua voce una volta, trascina un cantato → esce con la tua voce,
   con lo stesso flow, ritmo e intonazione, anche già rimesso sul beat.
 
+  Se incolli il testo, le parole escono più chiare.
 - **Mix**: autotune (tonalità automatica), EQ, de-esser, compressore, delay, riverbero, air e master;
   voce + beat → `Mix finale.wav`.
 

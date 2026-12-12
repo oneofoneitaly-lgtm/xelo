@@ -176,7 +176,15 @@ def run(job):
         elif mode == "voice":
             # pulire prima rende la conversione molto più fedele
             prepared = engine.clean(voice, opts)
-            converted = engine.convert(prepared, profile, opts)
+            text, spans = opts.get("lyrics", "").strip(), []
+            if text:
+                emit("step", text="Seguo il testo parola per parola")
+                import lyrics
+                spans = lyrics.align(str(prepared), text)
+                clear = lyrics.apply(prepared, Path(tmp) / "clear.wav", spans, 0.7)
+            converted = engine.convert(clear if spans else prepared, profile, opts)
+            if spans:
+                converted = lyrics.apply(converted, Path(tmp) / "converted_clear.wav", spans, 0.8)
             results["La tua voce"] = converted
             if beat:
                 emit("step", text="Rimetto la tua voce sul beat")
@@ -214,6 +222,9 @@ def prefetch():
         for key, model in MODELS.items():
             emit("step", text=f"Scarico il modello: {key}")
             engine.separator(model)
+    emit("step", text="Scarico il modello per il testo")
+    from torchaudio.pipelines import MMS_FA
+    MMS_FA.get_model()
     emit("step", text="Scarico il modello voce")
     cmd = [str(paths.python("voce")), str(Path(__file__).parent / "voice.py"), "--prefetch"]
     if run_voice(cmd) != 0:

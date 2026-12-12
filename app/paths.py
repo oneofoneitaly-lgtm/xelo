@@ -41,5 +41,6 @@ def ffmpeg():
 def prepare_env():
     os.environ["PATH"] = str(home() / "bin") + os.pathsep + os.environ.get("PATH", "")
     os.environ["PYTHONUTF8"] = "1"
+    os.environ["TORCH_HOME"] = str(models() / "torch")
     os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
     os.environ["HF_HUB_DISABLE_SYMLINKS_WARNING"] = "1"
