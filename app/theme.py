@@ -1,6 +1,8 @@
 """Colori, stile e font di Xelo."""
+import re
 from pathlib import Path
 
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QFont, QFontDatabase
 
 PALETTES = {
@@ -17,41 +19,65 @@ QSS = """
 * { color: %(text)s; font-size: 14px; }
 #window, #page, QScrollArea, QStackedWidget { background: %(bg)s; border: none; }
 QDialog, QMessageBox { background: %(bg)s; }
+QToolTip { background: %(card)s; color: %(text)s; border: 1px solid %(border)s; padding: 6px; }
 #side { background: %(side)s; border-right: 1px solid %(border)s; }
-#brand { font-size: 22px; font-weight: 800; }
+#brand { font-size: 23px; font-weight: 800; }
 #title { font-size: 28px; font-weight: 800; }
 #big { font-size: 34px; font-weight: 800; }
 #lead { font-size: 16px; color: %(muted)s; }
 #muted { color: %(muted)s; }
 #small { color: %(muted)s; font-size: 12px; }
-#nav { text-align: left; padding: 11px 14px; border: none; border-radius: 10px;
+#section { color: %(muted)s; font-size: 11px; font-weight: 800; padding: 10px 4px 0 4px; }
+#cardtitle { font-size: 15px; font-weight: 800; }
+#rowtitle { font-weight: 600; }
+#droptitle { font-size: 16px; font-weight: 800; }
+#line { background: %(border)s; border: none; }
+#nav { text-align: left; padding: 12px 14px; border: none; border-radius: 12px;
        background: transparent; color: %(muted)s; font-weight: 600; }
 #nav:hover { background: %(hover)s; color: %(text)s; }
 #nav:checked { background: %(accent)s; color: %(on_accent)s; }
-#drop { border: 2px dashed %(border)s; border-radius: 16px; background: %(card)s; }
-#drop[active="true"] { border-color: %(accent)s; background: %(hover)s; }
-#card { background: %(card)s; border: 1px solid %(border)s; border-radius: 16px; }
-#card QLabel, #drop QLabel { background: transparent; }
-QPushButton { background: %(card)s; border: 1px solid %(border)s; border-radius: 10px; padding: 9px 18px; font-weight: 600; }
+#card, #status { background: %(card)s; border: 1px solid %(border)s; border-radius: 18px; }
+#card QLabel, #drop QLabel, #status QLabel { background: transparent; }
+QPushButton { background: %(hover)s; border: 1px solid %(border)s; border-radius: 17px;
+              min-height: 20px; padding: 6px 18px; font-weight: 600; }
 QPushButton:hover { border-color: %(accent)s; }
-QPushButton:disabled { color: %(muted)s; }
-#primary { background: %(accent)s; color: %(on_accent)s; border: none; font-weight: 800; font-size: 15px; padding: 14px 34px; }
+QPushButton:pressed { background: %(border)s; }
+QPushButton:disabled { color: %(muted)s; border-color: %(border)s; background: transparent; }
+#primary { background: %(accent)s; color: %(on_accent)s; border: none; border-radius: 16px;
+           font-weight: 800; font-size: 15px; min-height: 24px; padding: 14px 34px; }
 #primary:hover { background: %(accent_hover)s; }
-#primary:disabled { background: %(border)s; color: %(muted)s; }
-#choice { text-align: left; padding: 14px 18px; border-radius: 12px; }
+#primary:pressed { padding-top: 16px; padding-bottom: 12px; }
+#primary:disabled { background: %(hover)s; color: %(muted)s; }
+#ghost { background: transparent; border: none; color: %(muted)s; }
+#ghost:hover { color: %(text)s; background: %(hover)s; }
+#danger:hover { border-color: #ff453a; color: #ff453a; }
+#result:checked { background: %(accent)s; color: %(on_accent)s; border-color: %(accent)s; }
+#segmented { background: %(field)s; border: 1px solid %(border)s; border-radius: 19px; }
+#segment { background: transparent; border: none; border-radius: 15px; min-height: 18px;
+           padding: 6px 16px; color: %(muted)s; }
+#segment:hover { color: %(text)s; }
+#segment:checked { background: %(accent)s; color: %(on_accent)s; }
+#choice { text-align: left; padding: 14px 18px; border-radius: 14px; }
 #choice:checked { background: %(accent)s; color: %(on_accent)s; border-color: %(accent)s; }
-QComboBox { background: %(field)s; border: 1px solid %(border)s; border-radius: 8px; padding: 7px 12px; min-width: 230px; }
-QComboBox::drop-down { border: none; width: 26px; }
-QComboBox QAbstractItemView { background: %(card)s; color: %(text)s; selection-background-color: %(accent)s; selection-color: %(on_accent)s; }
-QPlainTextEdit { background: %(field)s; border: 1px solid %(border)s; border-radius: 8px; padding: 6px; }
+QComboBox { background: %(field)s; border: 1px solid %(border)s; border-radius: 12px;
+            padding: 8px 14px; min-width: 230px; min-height: 20px; }
+QComboBox:hover { border-color: %(muted)s; }
+QComboBox::drop-down { border: none; width: 30px; }
+QComboBox::down-arrow { image: url("%(arrow)s"); width: 12px; height: 12px; }
+QComboBox QAbstractItemView { background: %(card)s; color: %(text)s; border: 1px solid %(border)s;
+            selection-background-color: %(accent)s; selection-color: %(on_accent)s; padding: 4px; }
+QPlainTextEdit { background: %(field)s; border: 1px solid %(border)s; border-radius: 12px; padding: 10px; }
+QPlainTextEdit:focus { border-color: %(accent)s; }
 QProgressBar { background: %(border)s; border: none; border-radius: 3px; max-height: 6px; min-height: 6px; }
 QProgressBar::chunk { background: %(accent)s; border-radius: 3px; }
-QSlider { background: transparent; }
-QSlider::groove:horizontal { height: 4px; background: %(border)s; border-radius: 2px; }
-QSlider::sub-page:horizontal { background: %(accent)s; border-radius: 2px; }
-QSlider::handle:horizontal { background: %(accent)s; width: 14px; margin: -6px 0; border-radius: 7px; }
-QScrollBar:vertical { background: transparent; width: 8px; }
-QScrollBar::handle:vertical { background: %(border)s; border-radius: 4px; min-height: 40px; }
+QSlider { background: transparent; min-height: 24px; }
+QSlider::groove:horizontal { height: 6px; background: %(border)s; border-radius: 3px; }
+QSlider::sub-page:horizontal { background: %(accent)s; border-radius: 3px; }
+QSlider::handle:horizontal { background: %(accent)s; border: 3px solid %(card)s; width: 14px;
+            margin: -7px 0; border-radius: 10px; }
+QScrollBar:vertical { background: transparent; width: 10px; margin: 4px 2px; }
+QScrollBar::handle:vertical { background: %(border)s; border-radius: 3px; min-height: 40px; }
+QScrollBar::handle:vertical:hover { background: %(muted)s; }
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical, QScrollBar::add-page, QScrollBar::sub-page { height: 0; background: none; }
 """
 
@@ -65,7 +91,13 @@ def load_fonts(app):
         app.setFont(QFont(families[0], 10))
 
 
-def apply(app, name):
+def apply(app, name, scale=100):
+    if name == "system":
+        light = app.styleHints().colorScheme() == Qt.ColorScheme.Light
+        name = "light" if light else "dark"
     current.clear()
-    current.update(PALETTES.get(name, PALETTES["dark"]))
-    app.setStyleSheet(QSS % current)
+    name = name if name in PALETTES else "dark"
+    current.update(PALETTES[name])
+    sheet = re.sub(r"font-size: (\d+)px",
+                   lambda m: f"font-size: {round(int(m[1]) * scale / 100)}px", QSS % {**current, "arrow": (Path(__file__).parent / "assets" / f"arrow-{name}.png").as_posix()})
+    app.setStyleSheet(sheet)

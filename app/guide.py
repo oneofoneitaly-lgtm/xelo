@@ -5,7 +5,7 @@ import time
 from pathlib import Path
 
 import numpy as np
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import QMessageBox, QPushButton
 
 import audio_utils as au
@@ -26,13 +26,14 @@ def load_beat(path):
 class Take:
     """Registra dal microfono mentre suona il beat (stesso flusso audio = a tempo)."""
 
-    def __init__(self, sd, beat=None):
+    def __init__(self, sd, beat=None, device=None):
         self.beat, self.position, self.chunks = beat, 0, []
         if beat is None:
-            self.stream = sd.InputStream(samplerate=au.SR, channels=1, dtype="float32",
+            self.stream = sd.InputStream(samplerate=au.SR, channels=1, dtype="float32", device=device,
                                          callback=lambda data, *_: self.chunks.append(data.copy()))
         else:
             self.stream = sd.Stream(samplerate=au.SR, channels=(1, 2), dtype="float32",
+                                    device=(device, None),
                                     callback=self.callback)
         self.stream.start()
 
@@ -57,10 +58,11 @@ class Take:
 class Recorder(QPushButton):
     """Bottone registra/ferma che salva la guida e chiama on_done(percorso)."""
 
-    def __init__(self, beat_path, on_state, on_done):
+    def __init__(self, beat_path, on_state, on_done, device=lambda: None):
         super().__init__(tr("●  Record the guide"))
         self.beat_path, self.on_state, self.on_done = beat_path, on_state, on_done
-        self.take = None
+        self.take, self.device = None, device
+        self.setCursor(Qt.PointingHandCursor)
         self.timer = QTimer(self)
         self.timer.timeout.connect(lambda: self.setText(
             tr("■  Stop ({} s)", int(time.time() - self.started))))
@@ -71,7 +73,7 @@ class Recorder(QPushButton):
             try:
                 import sounddevice as sd
                 beat = self.beat_path()
-                self.take = Take(sd, load_beat(beat) if beat else None)
+                self.take = Take(sd, load_beat(beat) if beat else None, self.device())
             except Exception as exc:
                 QMessageBox.warning(self, "Xelo", tr("Microphone not available: {}", exc))
                 return

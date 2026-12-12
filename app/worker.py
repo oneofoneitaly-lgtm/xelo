@@ -157,6 +157,20 @@ class Engine:
         return out
 
 
+def export(src, folder, label, fmt):
+    """Salva un risultato nel formato scelto nelle impostazioni."""
+    if fmt == "wav":
+        final = folder / f"{label}.wav"
+        shutil.copy(src, final)
+        return final
+    codec = {"wav16": ["-c:a", "pcm_s16le"], "flac": ["-c:a", "flac"],
+             "mp3": ["-c:a", "libmp3lame", "-b:a", "320k"]}[fmt]
+    final = folder / f"{label}.{'wav' if fmt == 'wav16' else fmt}"
+    subprocess.run([paths.ffmpeg(), "-y", "-loglevel", "error", "-i", str(src), *codec,
+                    str(final)], check=True, creationflags=paths.NO_WINDOW)
+    return final
+
+
 def unique_dir(base, name):
     target = Path(base) / name
     n = 2
@@ -238,8 +252,7 @@ def run(job):
         out_dir = unique_dir(job["output_dir"], source.stem[:60].strip(" .") or "audio")
         files = []
         for label, path in results.items():
-            final = out_dir / f"{label}.wav"
-            shutil.copy(path, final)
+            final = export(path, out_dir, label, job.get("format", "wav"))
             files.append({"label": label, "path": str(final)})
     emit("done", folder=str(out_dir), files=files)
 

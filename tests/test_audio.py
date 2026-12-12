@@ -42,3 +42,21 @@ def test_octave_shift():
     assert au.octave_shift(220, 110) == -12
     assert au.octave_shift(200, 230) == 0
     assert au.octave_shift(None, 230) == 0
+
+
+def test_export_formats(tmp_path):
+    """Ogni formato delle impostazioni produce un file leggibile."""
+    import shutil
+
+    import pytest
+
+    import worker
+    if not shutil.which("ffmpeg"):
+        pytest.skip("ffmpeg non presente")
+    src = tmp_path / "src.wav"
+    au.write(src, np.zeros(au.SR, dtype="float32") + 0.1, au.SR)
+    for fmt, ext in (("wav", "wav"), ("wav16", "wav"), ("flac", "flac"), ("mp3", "mp3")):
+        folder = tmp_path / fmt
+        folder.mkdir()
+        final = worker.export(src, folder, "voce", fmt)
+        assert final.suffix == "." + ext and final.stat().st_size > 1000

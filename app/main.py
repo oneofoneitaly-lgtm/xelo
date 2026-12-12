@@ -10,12 +10,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import numpy as np
-from PySide6.QtCore import (QProcess, QProcessEnvironment, QSettings, QSize, Qt, QTimer, QUrl,
-                            Signal)
+from PySide6.QtCore import QProcess, QProcessEnvironment, QSettings, QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QComboBox, QFileDialog,
-                               QFrame, QHBoxLayout, QLabel, QMainWindow, QMessageBox, QPlainTextEdit,
+                               QFrame, QGridLayout, QHBoxLayout, QMainWindow, QMessageBox, QPlainTextEdit,
                                QProgressBar, QPushButton, QScrollArea, QSlider, QStackedWidget,
                                QVBoxLayout, QWidget)
 
@@ -24,40 +23,14 @@ import fx
 import paths
 import theme
 from guide import Recorder
-from i18n import LANGUAGES, language, note, set_language, tr
+from i18n import language, note, set_language, tr
 from onboarding import Onboarding, detected_language
-from widgets import Logo, Switch, logo_pixmap, nav_icon
-
-AUDIO_EXT = (".wav", ".mp3", ".flac", ".m4a", ".ogg", ".opus", ".aac", ".aiff",
-             ".mp4", ".mov", ".mkv", ".webm")
-
-
-def audio_filter():
-    return tr("Audio and video") + " (" + " ".join("*" + e for e in AUDIO_EXT) + ")"
-
+from settings_page import SettingsPage, microphone_index, setting
+from ui import DropZone, audio_filter, button, card, header, label, row, separator
+from widgets import Logo, Switch, logo_pixmap, nav_icon, reveal
 
 def default_output():
     return str(Path.home() / "Music" / "Xelo")
-
-def label(text, name=None, wrap=True):
-    w = QLabel(text)
-    w.setWordWrap(wrap)
-    if name:
-        w.setObjectName(name)
-    return w
-
-
-def card(*items):
-    frame = QFrame(objectName="card")
-    box = QVBoxLayout(frame)
-    box.setContentsMargins(18, 14, 18, 14)
-    for item in items:
-        if isinstance(item, QWidget):
-            box.addWidget(item)
-        else:
-            box.addLayout(item)
-    return frame
-
 
 def check(text, on=True):
     return Switch(text, on)
@@ -68,58 +41,10 @@ def version():
     return file.read_text().strip() if file.is_file() else "dev"
 
 
-class DropZone(QFrame):
-    changed = Signal()
-
-    def __init__(self, title="Drop your song or audio here"):
-        super().__init__(objectName="drop")
-        self.path = None
-        self.setAcceptDrops(True)
-        self.setCursor(Qt.PointingHandCursor)
-        self.setMinimumHeight(130)
-        box = QVBoxLayout(self)
-        box.setAlignment(Qt.AlignCenter)
-        self.name = label(tr(title), wrap=True)
-        self.name.setAlignment(Qt.AlignCenter)
-        self.name.setStyleSheet("font-size:16px;font-weight:600")
-        hint = label(tr("or click to choose it  ·  WAV, MP3, M4A, FLAC, MP4, MOV"), "muted")
-        hint.setAlignment(Qt.AlignCenter)
-        box.addWidget(self.name)
-        box.addWidget(hint)
-
-    def set_path(self, path):
-        self.path = path
-        self.name.setText(Path(path).name)
-        self.changed.emit()
-
-    def _active(self, on):
-        self.setProperty("active", on)
-        self.style().unpolish(self)
-        self.style().polish(self)
-
-    def mousePressEvent(self, _):
-        path, _f = QFileDialog.getOpenFileName(self, tr("Choose an audio file"), "", audio_filter())
-        if path:
-            self.set_path(path)
-
-    def dragEnterEvent(self, e):
-        urls = e.mimeData().urls()
-        if urls and urls[0].toLocalFile().lower().endswith(AUDIO_EXT):
-            self._active(True)
-            e.acceptProposedAction()
-
-    def dragLeaveEvent(self, _):
-        self._active(False)
-
-    def dropEvent(self, e):
-        self._active(False)
-        self.set_path(e.mimeData().urls()[0].toLocalFile())
-
-
 class Page(QWidget):
-    """Base: titolo, zona file, opzioni, bottone."""
+    """Base: intestazione, zona file, opzioni, bottone."""
 
-    def __init__(self, app, mode, title, subtitle, button):
+    def __init__(self, app, mode, title, subtitle, action):
         super().__init__()
         self.app, self.mode = app, mode
         outer = QVBoxLayout(self)
@@ -129,20 +54,17 @@ class Page(QWidget):
         outer.addWidget(scroll, 1)
         inner = QWidget(objectName="page")
         self.box = QVBoxLayout(inner)
-        self.box.setContentsMargins(32, 26, 32, 20)
-        self.box.setSpacing(14)
-        self.box.addWidget(label(tr(title), "title"))
-        self.box.addWidget(label(tr(subtitle), "muted"))
+        self.box.setContentsMargins(36, 30, 36, 20)
+        self.box.setSpacing(16)
+        self.box.addLayout(header(mode, tr(title), tr(subtitle)))
         self.drop = DropZone()
         self.box.addWidget(self.drop)
         self.build()
-        self.button = QPushButton(tr(button), objectName="primary")
-        self.button.setCursor(Qt.PointingHandCursor)
+        self.button = button(tr(action) + "   →", "primary", lambda: app.start(self))
         self.button.setEnabled(False)
-        self.button.clicked.connect(lambda: app.start(self))
         self.drop.changed.connect(app.refresh)
         footer = QHBoxLayout()  # il bottone resta sempre visibile
-        footer.setContentsMargins(32, 6, 32, 10)
+        footer.setContentsMargins(36, 8, 36, 10)
         footer.addWidget(self.button)
         outer.addLayout(footer)
         self.box.addStretch()
@@ -174,7 +96,8 @@ class CleanOptions:
         self.echo = check(tr("Remove echo and reverb"))
         self.noise = check(tr("Remove noise and hiss"))
         self.polish = check(tr("Polish: rumble, clicks, dirt in pauses, volume"))
-        self.box.addWidget(card(self.has_beat, self.doubles, self.echo, self.noise, self.polish))
+        self.box.addWidget(card(self.has_beat, separator(), self.doubles, self.echo, self.noise,
+                                self.polish, title=tr("Cleaning")))
 
     def clean_values(self):
         return {k: getattr(self, k).isChecked()
@@ -202,20 +125,17 @@ class VoicePage(Page, CleanOptions):
                          "TURN IT INTO MY VOICE")
 
     def build(self):
-        self.profile_state = label("")
-        self.rec = QPushButton(tr("●  Record my voice"))
-        self.rec.clicked.connect(self.toggle_record)
-        imp = QPushButton(tr("Import a file"))
-        imp.clicked.connect(self.import_voice)
-        self.listen = QPushButton(tr("▶  Listen"))
-        self.listen.clicked.connect(lambda: self.app.play(paths.profile()))
-        row = QHBoxLayout()
+        self.profile_state = label("", "cardtitle")
+        self.rec = button(tr("●  Record my voice"), on_click=self.toggle_record)
+        imp = button(tr("Import a file"), on_click=self.import_voice)
+        self.listen = button(tr("▶  Listen"), on_click=lambda: self.app.play(paths.profile()))
+        buttons = QHBoxLayout()
         for w in (self.rec, imp, self.listen):
-            row.addWidget(w)
-        row.addStretch()
+            buttons.addWidget(w)
+        buttons.addStretch()
         tip = label(tr("Sing or talk for 25-60 seconds in a quiet room, with no beat. "
                     "The cleaner the recording, the closer the result."), "muted")
-        self.box.insertWidget(2, card(self.profile_state, tip, row))
+        self.box.insertWidget(1, card(self.profile_state, tip, buttons))
 
         self.pitch = QComboBox()
         for text, value in (("Same as original (recommended)", "0"),
@@ -228,20 +148,14 @@ class VoicePage(Page, CleanOptions):
             self.quality.addItem(tr(text), value)
         self.quality.setCurrentIndex(
             max(0, self.quality.findData(int(self.app.settings.value("steps", 30)))))
-        rows = []
-        for text, combo in (("Key", self.pitch), ("Quality", self.quality)):
-            r = QHBoxLayout()
-            r.addWidget(label(tr(text), wrap=False))
-            r.addStretch()
-            r.addWidget(combo)
-            rows.append(r)
-        self.box.addWidget(card(*rows))
+        self.box.addWidget(card(row(tr("Key"), self.pitch), row(tr("Quality"), self.quality),
+                                title=tr("Voice")))
         self.lyrics = QPlainTextEdit()
         self.lyrics.setPlaceholderText(tr("Paste the words here, one line per verse (optional)"))
         self.lyrics.setFixedHeight(120)
         hint = label(tr("With the lyrics, Xelo finds every word, lifts the mumbled ones and "
                         "sharpens consonants. Write numbers as words."), "muted")
-        self.box.addWidget(card(label("<b>" + tr("Song lyrics") + "</b>"), hint, self.lyrics))
+        self.box.addWidget(card(hint, self.lyrics, title=tr("Song lyrics")))
         self.add_clean()
         # per la conversione: gate e antirumore possono mangiare le consonanti
         self.noise.setChecked(False)
@@ -258,8 +172,8 @@ class VoicePage(Page, CleanOptions):
 
     def update_profile(self):
         exists = paths.profile().is_file()
-        self.profile_state.setText("<b>" + tr("✓ Your voice is saved" if exists
-                                             else "1. Add your voice (only once)") + "</b>")
+        self.profile_state.setText(tr("✓ Your voice is saved" if exists
+                                      else "1. Add your voice (only once)"))
         self.listen.setEnabled(exists)
 
     def save_profile(self, data, sr):
@@ -280,6 +194,7 @@ class VoicePage(Page, CleanOptions):
                 import sounddevice as sd
                 self.frames = []
                 self.stream = sd.InputStream(samplerate=au.SR, channels=1, dtype="float32",
+                                             device=microphone_index(self.app.settings),
                                              callback=lambda d, *_: self.frames.append(d.copy()))
                 self.stream.start()
             except Exception as exc:
@@ -333,11 +248,11 @@ class MixPage(Page):
                          "Autotune, EQ, compressor, delay, reverb, air and master.", "MIX IT")
 
     def build(self):
-        self.beat = DropZone("Drop the beat here (optional)")
+        self.beat = DropZone("Drop the beat here (optional)", compact=True)
         self.beat.changed.connect(self.app.refresh)
         self.box.addWidget(self.beat)
         self.has_beat = check(tr("The first file is the full song (I split vocals and beat)"), False)
-        self.box.addWidget(label(tr("Separate vocals and beat must start at the same point."), "muted"))
+        self.box.addWidget(label(tr("Separate vocals and beat must start at the same point."), "small"))
 
         self.preset = QComboBox()
         for name in fx.PRESETS:
@@ -347,14 +262,12 @@ class MixPage(Page):
         for mode, text in (("min", "minor"), ("maj", "major")):
             for i in range(12):
                 self.key.addItem(f"{note(i)} {tr(text)}", f"{i}:{mode}")
-        rows = [self.has_beat]
         self.flow = flow_combo()
-        for text, combo in (("Style", self.preset), ("Flow", self.flow), ("Key", self.key)):
-            r = QHBoxLayout()
-            r.addWidget(label(tr(text), wrap=False))
-            r.addStretch()
-            r.addWidget(combo)
-            rows.append(r)
+        self.preset.setCurrentIndex(self.preset.findData(setting(self.app.settings, "style")))
+        self.box.addWidget(card(self.has_beat, separator(), row(tr("Style"), self.preset),
+                                row(tr("Flow"), self.flow), row(tr("Key"), self.key),
+                                title=tr("Style")))
+        rows = []
         self.sliders = {}
         for key, text, low, high, unit in (("autotune", "Autotune", 0, 100, "%"),
                                            ("reverb", "Reverb", 0, 100, "%"),
@@ -363,19 +276,20 @@ class MixPage(Page):
                                            ("voice_db", "Vocal volume", -6, 6, " dB")):
             slider = QSlider(Qt.Horizontal)
             slider.setRange(low, high)
-            value = label("", wrap=False)
-            value.setFixedWidth(52)
-            slider.valueChanged.connect(lambda v, w=value, u=unit: w.setText(f"{v}{u}"))
-            value.setText(f"0{unit}")
+            shown = label("", "muted", wrap=False)
+            shown.setFixedWidth(56)
+            shown.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            slider.valueChanged.connect(lambda v, w=shown, u=unit: w.setText(f"{v}{u}"))
+            shown.setText(f"0{unit}")
             r = QHBoxLayout()
-            name = label(tr(text), wrap=False)
-            name.setFixedWidth(120)
+            name = label(tr(text), "rowtitle", wrap=False)
+            name.setFixedWidth(130)
             r.addWidget(name)
             r.addWidget(slider, 1)
-            r.addWidget(value)
+            r.addWidget(shown)
             rows.append(r)
             self.sliders[key] = slider
-        self.box.addWidget(card(*rows))
+        self.box.addWidget(card(*rows, title=tr("Fine tuning")))
         self.preset.currentIndexChanged.connect(self.apply_preset)
         self.apply_preset()
 
@@ -401,22 +315,23 @@ class GuidePage(Page):
                          "CREATE MY TRACK")
 
     def build(self):
-        self.beat = DropZone("Drop the beat here (optional)")
+        self.beat = DropZone("Drop the beat here (optional)", compact=True)
         self.beat.changed.connect(self.app.refresh)
         self.box.addWidget(self.beat)
-        self.recorder = Recorder(lambda: self.beat.path, self.app.refresh, self.drop.set_path)
-        row = QHBoxLayout()
-        row.addWidget(self.recorder)
-        row.addStretch()
+        self.recorder = Recorder(lambda: self.beat.path, self.app.refresh, self.drop.set_path,
+                                 lambda: microphone_index(self.app.settings))
+        buttons = QHBoxLayout()
+        buttons.addWidget(self.recorder)
+        buttons.addStretch()
         tip = label(tr("Use headphones: the beat plays while you record, so you stay in time. "
                        "Or drop a voice note above. Every word must be said in the guide."),
                     "muted")
-        self.box.insertWidget(2, card(tip, row))
+        self.box.insertWidget(1, card(tip, buttons, title=tr("Record the guide")))
 
         self.lyrics = QPlainTextEdit()
         self.lyrics.setPlaceholderText(tr("Paste the words here, one line per verse (optional)"))
         self.lyrics.setFixedHeight(120)
-        self.box.addWidget(card(label("<b>" + tr("Song lyrics") + "</b>"), self.lyrics))
+        self.box.addWidget(card(self.lyrics, title=tr("Song lyrics")))
 
         self.already_me = check(tr("The guide is already my voice (no AI: clearest words)"), False)
         self.already_me.toggled.connect(self.app.refresh)
@@ -424,14 +339,9 @@ class GuidePage(Page):
         for name in fx.PRESETS:
             self.preset.addItem(tr(name), name)
         self.flow = flow_combo()
-        rows = [self.already_me]
-        for text, combo in (("Style", self.preset), ("Flow", self.flow)):
-            r = QHBoxLayout()
-            r.addWidget(label(tr(text), wrap=False))
-            r.addStretch()
-            r.addWidget(combo)
-            rows.append(r)
-        self.box.addWidget(card(*rows))
+        self.preset.setCurrentIndex(self.preset.findData(setting(self.app.settings, "style")))
+        self.box.addWidget(card(self.already_me, separator(), row(tr("Style"), self.preset),
+                                row(tr("Flow"), self.flow), title=tr("Style")))
 
     def ready(self):
         recording = self.recorder.take is not None
@@ -448,48 +358,6 @@ class GuidePage(Page):
                 "steps": int(self.app.settings.value("steps", 30)), "key": "auto"}
 
 
-class SettingsPage(QScrollArea):
-    def __init__(self, app):
-        super().__init__()
-        self.setWidgetResizable(True)
-        inner = QWidget(objectName="page")
-        box = QVBoxLayout(inner)
-        box.setContentsMargins(32, 26, 32, 20)
-        box.setSpacing(14)
-        box.addWidget(label(tr("Settings"), "title"))
-        box.addWidget(label(tr("Appearance, language and folders."), "muted"))
-        look, lang = QComboBox(), QComboBox()
-        for key, text in (("dark", "Dark"), ("light", "Light")):
-            look.addItem(tr(text), key)
-        for key, text in LANGUAGES.items():
-            lang.addItem(text, key)
-        look.setCurrentIndex(look.findData(app.settings.value("theme", "dark")))
-        lang.setCurrentIndex(lang.findData(language()))
-        look.activated.connect(lambda _: app.change("theme", look.currentData()))
-        lang.activated.connect(lambda _: app.change("language", lang.currentData()))
-        rows = []
-        for text, combo in (("Theme", look), ("Language", lang)):
-            r = QHBoxLayout()
-            r.addWidget(label(tr(text), wrap=False))
-            r.addStretch()
-            r.addWidget(combo)
-            rows.append(r)
-        box.addWidget(card(*rows))
-        folder = QHBoxLayout()
-        app.out_label = label(app.output_dir(), "muted")
-        change = QPushButton(tr("Change"))
-        change.clicked.connect(app.choose_output)
-        folder.addWidget(app.out_label, 1)
-        folder.addWidget(change)
-        box.addWidget(card(label("<b>" + tr("Results folder") + "</b>"), folder))
-        again = QPushButton(tr("Run the welcome setup again"))
-        again.clicked.connect(app.restart_setup)
-        box.addWidget(again, 0, Qt.AlignLeft)
-        box.addStretch()
-        box.addWidget(label(f"Xelo v{version()}  ·  © 2026 Adryh Projects", "small"))
-        self.setWidget(inner)
-
-
 class Main(QMainWindow):
     def __init__(self, show_settings=False):
         super().__init__()
@@ -504,6 +372,8 @@ class Main(QMainWindow):
         self.player = QMediaPlayer(self)
         self.audio = QAudioOutput(self)
         self.player.setAudioOutput(self.audio)
+        self.player.playbackStateChanged.connect(self.mark_playing)
+        self.result_buttons = []
 
         root = QWidget(objectName="window")
         self.setCentralWidget(root)
@@ -512,7 +382,7 @@ class Main(QMainWindow):
         layout.setSpacing(0)
 
         side = QFrame(objectName="side")
-        side.setFixedWidth(230)
+        side.setFixedWidth(236)
         sbox = QVBoxLayout(side)
         sbox.setContentsMargins(16, 22, 16, 16)
         head = QHBoxLayout()
@@ -521,27 +391,28 @@ class Main(QMainWindow):
         head.addWidget(label("Xelo", "brand", wrap=False))
         head.addStretch()
         sbox.addLayout(head)
-        sbox.addSpacing(26)
+        sbox.addSpacing(22)
+        sbox.addWidget(label(tr("Tools").upper(), "section"))
         self.stack = QStackedWidget()
         self.pages = [SplitPage(self), CleanPage(self), VoicePage(self), GuidePage(self),
-                      MixPage(self), SettingsPage(self)]
+                      MixPage(self), SettingsPage(self, version())]
         self.nav = []
         group = QButtonGroup(self)
         names = (("split", "Split"), ("clean", "Clean"), ("voice", "My voice"), ("guide", "Voice note"),
                  ("mix", "Mix"),
                  ("settings", "Settings"))
         for i, ((kind, text), page) in enumerate(zip(names, self.pages)):
-            button = QPushButton("  " + tr(text), objectName="nav")
-            button.setIcon(nav_icon(kind))
-            button.setIconSize(QSize(20, 20))
-            button.setCheckable(True)
-            button.setCursor(Qt.PointingHandCursor)
-            button.clicked.connect(lambda _=False, n=i: self.stack.setCurrentIndex(n))
-            group.addButton(button)
-            self.nav.append(button)
+            item = QPushButton("  " + tr(text), objectName="nav")
+            item.setIcon(nav_icon(kind))
+            item.setIconSize(QSize(20, 20))
+            item.setCheckable(True)
+            item.setCursor(Qt.PointingHandCursor)
+            item.clicked.connect(lambda _=False, n=i: self.go(n))
+            group.addButton(item)
+            self.nav.append(item)
             if kind == "settings":
                 sbox.addStretch()
-            sbox.addWidget(button)
+            sbox.addWidget(item)
             self.stack.addWidget(page)
         start = len(self.pages) - 1 if show_settings else 0
         self.nav[start].setChecked(True)
@@ -553,28 +424,54 @@ class Main(QMainWindow):
         right = QVBoxLayout()
         right.addWidget(self.stack, 1)
         bottom = QVBoxLayout()
-        bottom.setContentsMargins(32, 0, 32, 20)
+        bottom.setContentsMargins(36, 0, 36, 18)
+        panel = QFrame(objectName="status")
+        inner = QVBoxLayout(panel)
+        inner.setContentsMargins(18, 10, 12, 12)
         status = QHBoxLayout()
         self.status = label(tr("Ready"), "muted")
-        self.cancel = QPushButton(tr("Cancel"))
-        self.cancel.clicked.connect(self.stop)
+        self.cancel = button(tr("Cancel"), "danger", self.stop)
         self.cancel.hide()
-        self.open_folder = QPushButton(tr("Open folder"))
+        self.open_folder = button(tr("Open folder"), on_click=lambda: QDesktopServices.openUrl(
+            QUrl.fromLocalFile(self.folder)))
         self.open_folder.hide()
-        self.open_folder.clicked.connect(
-            lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(self.folder)))
         status.addWidget(self.status, 1)
         status.addWidget(self.cancel)
         status.addWidget(self.open_folder)
         self.bar = QProgressBar(textVisible=False)
         self.bar.setRange(0, 100)
-        self.results = QHBoxLayout()
-        bottom.addLayout(status)
-        bottom.addWidget(self.bar)
-        bottom.addLayout(self.results)
+        self.bar.hide()  # compare solo mentre lavora
+        self.results = QGridLayout()
+        inner.addLayout(status)
+        inner.addWidget(self.bar)
+        inner.addLayout(self.results)
+        bottom.addWidget(panel)
         right.addLayout(bottom)
         layout.addLayout(right, 1)
         self.refresh()
+
+    def go(self, index):
+        if index == self.stack.currentIndex():
+            return
+        self.stack.setCurrentIndex(index)
+        if setting(self.settings, "animations"):
+            reveal(self.stack.currentWidget(), rise=0, duration=220)
+
+    def voice_changed(self):
+        for page in self.pages:
+            if isinstance(page, VoicePage):
+                page.update_profile()
+        self.refresh()
+
+    def release_player(self):
+        self.player.setSource(QUrl())
+
+    def mark_playing(self, state):
+        playing = state == QMediaPlayer.PlayingState
+        for item, path in self.result_buttons:
+            on = playing and self.player.source() == QUrl.fromLocalFile(path)
+            item.setChecked(on)
+            item.setText(("■  " if on else "▶  ") + item.property("title"))
 
     def output_dir(self):
         return self.settings.value("output", default_output())
@@ -600,7 +497,7 @@ class Main(QMainWindow):
 
     def refresh(self):
         for page in getattr(self, "pages", []):
-            if hasattr(page, "button"):
+            if isinstance(page, Page):
                 page.button.setEnabled(self.process is None and page.ready())
 
     def play(self, path):
@@ -615,6 +512,7 @@ class Main(QMainWindow):
 
     def clear_results(self):
         self.player.setSource(QUrl())
+        self.result_buttons = []
         while self.results.count():
             item = self.results.takeAt(0)
             if item.widget():
@@ -629,7 +527,8 @@ class Main(QMainWindow):
             return
         self.clear_results()
         job = {"mode": page.mode, "input": page.drop.path, "output_dir": self.output_dir(),
-               "options": page.options(), "lang": language(), **page.extra()}
+               "options": page.options(), "lang": language(),
+               "format": setting(self.settings, "format"), **page.extra()}
         fd, self.job_file = tempfile.mkstemp(suffix=".json")
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(job, f)
@@ -638,6 +537,8 @@ class Main(QMainWindow):
         env = QProcessEnvironment.systemEnvironment()
         env.insert("PYTHONUTF8", "1")
         env.insert("PYTHONUNBUFFERED", "1")
+        if setting(self.settings, "device") == "cpu":
+            env.insert("CUDA_VISIBLE_DEVICES", "-1")
         self.process.setProcessEnvironment(env)
         self.process.setProcessChannelMode(QProcess.MergedChannels)
         self.process.readyReadStandardOutput.connect(self.read_output)
@@ -646,6 +547,7 @@ class Main(QMainWindow):
         self.process.start(python, [str(Path(__file__).parent / "worker.py"),
                                     "--job", self.job_file])
         self.bar.setRange(0, 0)
+        self.bar.show()
         self.status.setText(tr("Starting…"))
         self.cancel.show()
         self.refresh()
@@ -673,11 +575,15 @@ class Main(QMainWindow):
         elif data["type"] == "done":
             self.done = True
             self.folder = data["folder"]
-            for item in data["files"]:
-                button = QPushButton("▶  " + item["label"])
-                button.clicked.connect(lambda _=False, p=item["path"]: self.play(p))
-                self.results.addWidget(button)
-            self.results.addStretch()
+            for i, result in enumerate(data["files"]):
+                item = button("▶  " + result["label"], "result",
+                              lambda p=result["path"]: self.play(p))
+                item.setCheckable(True)
+                item.setProperty("title", result["label"])
+                # il click non deve cambiare da solo lo stato: lo decide il lettore
+                item.clicked.connect(lambda *_: self.mark_playing(self.player.playbackState()))
+                self.results.addWidget(item, i // 2, i % 2)
+                self.result_buttons.append((item, result["path"]))
             self.open_folder.show()
 
     def finished(self, *_):
@@ -690,8 +596,14 @@ class Main(QMainWindow):
         self.cancel.hide()
         self.bar.setRange(0, 100)
         self.bar.setValue(100 if self.done else 0)
+        self.bar.hide()
         if self.done:
             self.status.setText(tr("Done ✓"))
+            if setting(self.settings, "sound_done"):
+                QApplication.beep()
+                QApplication.alert(self)
+            if setting(self.settings, "open_done"):
+                QDesktopServices.openUrl(QUrl.fromLocalFile(self.folder))
         else:
             self.status.setText(tr("Failed"))
             QMessageBox.warning(self, "Xelo", (self.error or tr("Something went wrong."))
@@ -712,6 +624,7 @@ class Main(QMainWindow):
         self.cancel.hide()
         self.bar.setRange(0, 100)
         self.bar.setValue(0)
+        self.bar.hide()
         self.status.setText(tr("Cancelled"))
         self.refresh()
 
@@ -748,7 +661,7 @@ class Xelo:
 
     def open_main(self, show_settings=False):
         set_language(self.settings.value("language", detected_language()))
-        theme.apply(self.app, self.settings.value("theme", "dark"))
+        theme.apply(self.app, setting(self.settings, "theme"), setting(self.settings, "scale"))
         window = Main(show_settings)
         window.on_change = lambda: self.open_main(True)
         window.on_setup = self.open_setup

@@ -55,5 +55,17 @@ for number, button in enumerate(controller.window.nav):
     shot(f"8-pagina{number}", 300)
 controller.window.change("theme", "light")
 shot("9-chiaro", 800)
+# risultati finti: i bottoni di ascolto e il pannello di stato
+window = controller.window
+window.go(0)
+window.on_event({"type": "done", "folder": str(out), "files": [
+    {"label": "Voce", "path": str(out / "voce.wav")},
+    {"label": "Beat", "path": str(out / "beat.wav")}]})
+window.status.setText("Fatto ✓")
+shot("10-risultati", 400)
+for key, chosen in (("scale", 115), ("theme", "system")):
+    controller.window.change(key, chosen)
+    wait(800)
+    shot(f"11-{key}", 200)
 settings.clear()
 sys.exit(1 if errors else 0)

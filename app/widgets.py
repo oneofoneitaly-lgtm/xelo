@@ -47,6 +47,42 @@ class Logo(QWidget):
         paint_logo(p, QRectF(0, 0, self.width(), self.height()), tile, ink)
 
 
+def paint_icon(p, kind, color):
+    """Disegna l'icona in un riquadro 40x40."""
+    p.setBrush(Qt.NoBrush)
+    p.setPen(QPen(QColor(color), 3.4, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+    if kind == "split":
+        p.drawLine(6, 20, 16, 20)
+        for y in (8, 32):
+            path = QPainterPath(QPointF(16, 20))
+            path.cubicTo(24, 20, 22, y, 34, y)
+            p.drawPath(path)
+    elif kind == "clean":
+        for cx, cy, r in ((17, 22, 12), (31, 10, 6)):
+            p.drawLine(cx - r, cy, cx + r, cy)
+            p.drawLine(cx, cy - r, cx, cy + r)
+    elif kind == "voice":
+        p.drawRoundedRect(QRectF(14, 5, 12, 20), 6, 6)
+        p.drawArc(QRectF(8, 9, 24, 23), 180 * 16, 180 * 16)
+        p.drawLine(20, 32, 20, 36)
+    elif kind == "guide":
+        for x, h in ((7, 8), (14, 22), (21, 12), (28, 28), (35, 14)):
+            p.drawLine(x, int(20 - h / 2), x, int(20 + h / 2))
+    elif kind == "mix":
+        for x, y in ((9, 26), (20, 12), (31, 21)):
+            p.drawLine(x, 6, x, 34)
+            p.setBrush(QColor(color))
+            p.drawEllipse(QPointF(x, y), 3.4, 3.4)
+    else:  # impostazioni
+        p.drawEllipse(QPointF(20, 20), 6, 6)
+        for i in range(8):
+            p.save()
+            p.translate(20, 20)
+            p.rotate(i * 45)
+            p.drawLine(0, -11, 0, -15)
+            p.restore()
+
+
 def nav_icon(kind):
     """Icone a linee; bianche/nere secondo lo stato del bottone."""
     icon = QIcon()
@@ -55,52 +91,37 @@ def nav_icon(kind):
         pix.fill(Qt.transparent)
         p = QPainter(pix)
         p.setRenderHint(QPainter.Antialiasing)
-        p.setPen(QPen(QColor(color), 3.4, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
-        if kind == "split":
-            p.drawLine(6, 20, 16, 20)
-            for y in (8, 32):
-                path = QPainterPath(QPointF(16, 20))
-                path.cubicTo(24, 20, 22, y, 34, y)
-                p.drawPath(path)
-        elif kind == "clean":
-            for cx, cy, r in ((17, 22, 12), (31, 10, 6)):
-                p.drawLine(cx - r, cy, cx + r, cy)
-                p.drawLine(cx, cy - r, cx, cy + r)
-        elif kind == "voice":
-            p.drawRoundedRect(QRectF(14, 5, 12, 20), 6, 6)
-            p.drawArc(QRectF(8, 9, 24, 23), 180 * 16, 180 * 16)
-            p.drawLine(20, 32, 20, 36)
-        elif kind == "guide":
-            for x, h in ((7, 8), (14, 22), (21, 12), (28, 28), (35, 14)):
-                p.drawLine(x, int(20 - h / 2), x, int(20 + h / 2))
-        elif kind == "mix":
-            for x, y in ((9, 26), (20, 12), (31, 21)):
-                p.drawLine(x, 6, x, 34)
-                p.setBrush(QColor(color))
-                p.drawEllipse(QPointF(x, y), 3.4, 3.4)
-        else:  # impostazioni
-            p.drawEllipse(QPointF(20, 20), 6, 6)
-            for i in range(8):
-                p.save()
-                p.translate(20, 20)
-                p.rotate(i * 45)
-                p.drawLine(0, -11, 0, -15)
-                p.restore()
+        paint_icon(p, kind, color)
         p.end()
         icon.addPixmap(pix, QIcon.Normal, state)
     return icon
 
 
 class Switch(QCheckBox):
-    """Interruttore stile impostazioni del telefono."""
+    """Interruttore con il pallino che scorre."""
 
     def __init__(self, text, on=True):
         super().__init__(text)
         self.setChecked(on)
         self.setCursor(Qt.PointingHandCursor)
+        self.knob = 1.0 if on else 0.0
+        self.anim = QVariantAnimation(self, duration=160)
+        self.anim.valueChanged.connect(self.move_knob)
+        self.toggled.connect(self.slide)
+
+    def slide(self, on):
+        self.anim.stop()
+        self.anim.setStartValue(self.knob)
+        self.anim.setEndValue(1.0 if on else 0.0)
+        self.anim.start()
+
+    def move_knob(self, value):
+        self.knob = value
+        self.update()
 
     def sizeHint(self):
-        return QSize(self.fontMetrics().horizontalAdvance(self.text()) + 60, 30)
+        width = self.fontMetrics().horizontalAdvance(self.text())
+        return QSize(width + 64 if self.text() else 46, 32)
 
     def hitButton(self, pos):
         return self.rect().contains(pos)
@@ -109,14 +130,19 @@ class Switch(QCheckBox):
         c = theme.current
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        y = (self.height() - 20) / 2
+        y = (self.height() - 24) / 2
+        off, on = QColor(c["border"]), QColor(c["accent"])
+        k = self.knob
+        track = QColor.fromRgbF(*(a + (b - a) * k for a, b in
+                                  zip(off.getRgbF()[:3], on.getRgbF()[:3])))
         p.setPen(Qt.NoPen)
-        p.setBrush(QColor(c["accent"] if self.isChecked() else c["border"]))
-        p.drawRoundedRect(QRectF(0, y, 36, 20), 10, 10)
-        p.setBrush(QColor(c["on_accent"] if self.isChecked() else c["muted"]))
-        p.drawEllipse(QRectF(19 if self.isChecked() else 3, y + 3, 14, 14))
-        p.setPen(QColor(c["text"]))
-        p.drawText(self.rect().adjusted(48, 0, 0, 0), Qt.AlignVCenter, self.text())
+        p.setBrush(track)
+        p.drawRoundedRect(QRectF(0, y, 44, 24), 12, 12)
+        p.setBrush(QColor(c["on_accent"] if k > 0.5 else c["muted"]))
+        p.drawEllipse(QRectF(3 + 20 * k, y + 3, 18, 18))
+        if self.text():
+            p.setPen(QColor(c["text"] if self.isEnabled() else c["muted"]))
+            p.drawText(self.rect().adjusted(56, 0, 0, 0), Qt.AlignVCenter, self.text())
 
 
 def hello_path():

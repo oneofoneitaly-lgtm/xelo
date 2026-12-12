@@ -72,7 +72,7 @@ jobs:
           foreach ($mode in "split","clean","voice","mix","guide") {
             $all.has_beat = $mode -in "clean","mix"
             $all.doubles = $all.echo = $all.noise = $mode -eq "clean"
-            @{mode=$mode; input=$(if ($mode -eq "voice") { $long } else { $src }); beat=$(if ($mode -eq "guide") { $src } else { $null }); output_dir="C:\out"; options=$all} | ConvertTo-Json | Set-Content job.json -Encoding utf8NoBOM
+            @{mode=$mode; input=$(if ($mode -eq "voice") { $long } else { $src }); beat=$(if ($mode -eq "guide") { $src } else { $null }); output_dir="C:\out"; options=$all; format=$(if ($mode -eq "split") { "mp3" } else { "wav" })} | ConvertTo-Json | Set-Content job.json -Encoding utf8NoBOM
             & $py C:\xelo\app\worker.py --job job.json
             if ($LASTEXITCODE -ne 0) { exit 1 }
           }
