@@ -1,11 +1,14 @@
-# XELO — audio studio locale · by @Adryh01
+# XELO — audio studio locale · by Adryh Projects
 
 Separa voce e beat, pulisce la voce e trasforma un cantato nella tua voce. Tutto sul tuo PC.
+
+**© 2026 Adryh Projects**. Lingue: English, Italiano, Español, Français, Deutsch. Tema chiaro e scuro.
+Font Inter (SIL Open Font License).
 
 ## Installazione
 1. Scarica **Xelo.exe** da *Releases*.
 2. Aprilo. Se Windows mostra "PC protetto": *Ulteriori informazioni → Esegui comunque* (l'exe non è firmato).
-3. Premi **INSTALLA** (solo la prima volta, serve internet: diversi GB).
+3. Premi **INSTALL** (solo la prima volta, serve internet: diversi GB).
 
 Requisiti: Windows 10/11 a 64 bit, 8 GB di RAM (meglio 16), 15 GB liberi.
 Con una scheda NVIDIA è molto più veloce; senza funziona lo stesso, ma la voce richiede parecchi minuti.

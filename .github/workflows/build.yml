@@ -26,7 +26,7 @@ jobs:
         run: |
           New-Item -ItemType Directory bin | Out-Null
           Copy-Item (Get-Command uv).Source bin/uv.exe
-          pyinstaller --onefile --noconsole --name Xelo --paths app `
+          pyinstaller --onefile --noconsole --name Xelo --paths app --icon app/assets/xelo.ico `
             --add-data "app;app" --add-binary "bin/uv.exe;bin" `
             --hidden-import paths launcher/bootstrap.py
       - uses: actions/upload-artifact@v4
@@ -41,6 +41,7 @@ jobs:
     env:
       XELO_HOME: C:\xelo
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: Xelo
@@ -65,6 +66,11 @@ jobs:
             if ($LASTEXITCODE -ne 0) { exit 1 }
           }
           Get-ChildItem C:\out -Recurse
+      - name: Prova interfaccia e primo avvio
+        shell: pwsh
+        run: |
+          & C:\xelo\envs\studio\Scripts\python.exe tests\smoke_ui.py C:\out
+          if ($LASTEXITCODE -ne 0) { exit 1 }
       - uses: actions/upload-artifact@v4
         with:
           name: risultati-prova

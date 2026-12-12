@@ -84,8 +84,8 @@ class Installer:
         for line in proc.stdout:
             self.say(line.rstrip())
         if proc.wait() != 0:
-            raise RuntimeError(f"Comando fallito ({proc.returncode}). Controlla internet e "
-                               "lo spazio libero, poi riapri Xelo.")
+            raise RuntimeError(f"Command failed ({proc.returncode}). Check your internet "
+                               "and free disk space, then open Xelo again.")
 
     def env(self, name, extra):
         app = paths.home() / "app"
@@ -105,15 +105,15 @@ class Installer:
         free = shutil.disk_usage(home).free / 1e9
         need = 8 if self.variant == "cpu" else 15
         if free < need and not paths.python("voce").is_file():
-            raise RuntimeError(f"Servono circa {need} GB liberi, ne hai {free:.0f}.")
-        self.say(f"##1/5 Scheda video: {self.gpu or 'nessuna NVIDIA, uso il processore'}")
+            raise RuntimeError(f"About {need} GB free are needed, you have {free:.0f}.")
+        self.say(f"##1/5 Graphics card: {self.gpu or 'no NVIDIA, using the processor'}")
         app = copy_app()
-        self.say("##2/5 Installo il motore di separazione e pulizia")
+        self.say("##2/5 Installing the split and clean engine")
         extra = "cpu" if self.variant == "cpu" else "gpu"
         self.env("studio", [f"audio-separator[{extra}]==0.49.1"])
-        self.say("##3/5 Installo il motore voce")
+        self.say("##3/5 Installing the voice engine")
         self.env("voce", [])
-        self.say("##4/5 Scarico Seed-VC e FFmpeg")
+        self.say("##4/5 Downloading Seed-VC and FFmpeg")
         if not (paths.seedvc() / "inference.py").is_file():
             with urllib.request.urlopen(SEEDVC_URL, timeout=300) as response:
                 archive = zipfile.ZipFile(io.BytesIO(response.read()))
@@ -128,7 +128,7 @@ class Installer:
         self.run(paths.python("studio"), "-c",
                  "import imageio_ffmpeg,shutil,sys;shutil.copy(imageio_ffmpeg.get_ffmpeg_exe(),sys.argv[1])",
                  ffmpeg)
-        self.say("##5/5 Scarico i modelli AI (la parte più lunga)")
+        self.say("##5/5 Downloading the AI models (the longest part)")
         self.run(paths.python("studio"), app / "worker.py", "--prefetch")
         self.marker.write_text(stamp(self.variant))
 
@@ -170,7 +170,7 @@ def download_window(exe, url, sha256, version):
     root.title("Xelo")
     root.geometry("360x120")
     root.configure(bg="#0a0a0a")
-    tk.Label(root, text=f"Aggiorno Xelo alla versione {version}…", bg="#0a0a0a", fg="white",
+    tk.Label(root, text=f"Updating Xelo to version {version}…", bg="#0a0a0a", fg="white",
              font=("Segoe UI", 11, "bold")).pack(expand=True)
     result = queue.Queue()
 
@@ -193,7 +193,7 @@ def download_window(exe, url, sha256, version):
 
     root.mainloop()
     root.destroy()
-    error = result.get_nowait() if not result.empty() else RuntimeError("Aggiornamento annullato")
+    error = result.get_nowait() if not result.empty() else RuntimeError("Update cancelled")
     if error:
         raise error
 
@@ -201,24 +201,29 @@ def download_window(exe, url, sha256, version):
 def setup_window(installer):
     import tkinter as tk
     root = tk.Tk()
-    root.title("Xelo - installazione")
-    root.geometry("640x430")
+    root.title("Xelo - setup")
+    root.geometry("640x540")
     root.configure(bg="#0a0a0a")
-    tk.Label(root, text="X E L O", font=("Segoe UI", 28, "bold"), bg="#0a0a0a",
-             fg="white").pack(pady=(24, 4))
-    info = ("Primo avvio: scarico i motori audio (diversi GB). Serve internet solo adesso, "
-            "poi tutto lavora sul tuo PC.")
+    logo = tk.PhotoImage(file=str(BUNDLE / "app" / "assets" / "logo.png"))
+    root.iconphoto(True, logo)
+    tk.Label(root, image=logo, bg="#0a0a0a").pack(pady=(20, 0))
+    tk.Label(root, text="Xelo", font=("Segoe UI", 28, "bold"), bg="#0a0a0a",
+             fg="white").pack(pady=(4, 4))
+    info = ("First launch: downloading the audio engines (several GB). Internet is only "
+            "needed now, then everything runs on your PC.")
     tk.Label(root, text=info, wraplength=560, bg="#0a0a0a", fg="#9a9a9a",
              font=("Segoe UI", 10)).pack()
-    step = tk.StringVar(value="Pronto a installare")
+    step = tk.StringVar(value="Ready to install")
     tk.Label(root, textvariable=step, bg="#0a0a0a", fg="white",
              font=("Segoe UI", 11, "bold")).pack(pady=14)
     log = tk.Text(root, height=10, bg="black", fg="#8b8b8b", relief="flat",
                   font=("Consolas", 8), state="disabled")
     log.pack(fill="both", expand=True, padx=24)
-    button = tk.Button(root, text="INSTALLA", bg="white", fg="black", relief="flat",
+    button = tk.Button(root, text="INSTALL", bg="white", fg="black", relief="flat",
                        font=("Segoe UI", 11, "bold"), padx=30, pady=6)
-    button.pack(pady=16)
+    button.pack(pady=(14, 6))
+    tk.Label(root, text="© 2026 Adryh Projects", bg="#0a0a0a", fg="#6e6e73",
+             font=("Segoe UI", 8)).pack(side="bottom", pady=(0, 8))
     messages = queue.Queue()
 
     def work():
@@ -230,7 +235,7 @@ def setup_window(installer):
             messages.put(("fail", str(exc)))
 
     def start():
-        button.config(state="disabled", text="INSTALLO…")
+        button.config(state="disabled", text="INSTALLING…")
         threading.Thread(target=work, daemon=True).start()
 
     def poll():
@@ -252,7 +257,7 @@ def setup_window(installer):
                     return
                 else:
                     step.set(text)
-                    button.config(state="normal", text="RIPROVA")
+                    button.config(state="normal", text="RETRY")
         root.after(150, poll)
 
     installer.say = lambda text: messages.put(("line", text))

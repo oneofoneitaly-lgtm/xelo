@@ -4,7 +4,6 @@ from scipy.signal import butter, sosfilt
 
 import audio_utils as au
 
-NOTES = ["Do", "Do#", "Re", "Re#", "Mi", "Fa", "Fa#", "Sol", "Sol#", "La", "La#", "Si"]
 SCALES = {"maj": [0, 2, 4, 5, 7, 9, 11], "min": [0, 2, 3, 5, 7, 8, 10]}
 # profili di Krumhansl: quanto "pesa" ogni nota in una tonalità
 PROFILES = {
@@ -13,10 +12,10 @@ PROFILES = {
 }
 PRESETS = {
     # autotune %, velocità (ms: 0 = effetto robotico), riverbero %, delay %, air %
-    "Melodico": (75, 60, 30, 15, 45),
-    "Trap (autotune forte)": (100, 0, 22, 22, 55),
-    "Naturale": (45, 120, 18, 0, 25),
-    "Atmosferico": (80, 40, 55, 35, 70),
+    "Melodic": (75, 60, 30, 15, 45),
+    "Trap (hard autotune)": (100, 0, 22, 22, 55),
+    "Natural": (45, 120, 18, 0, 25),
+    "Atmospheric": (80, 40, 55, 35, 70),
 }
 
 
@@ -122,7 +121,7 @@ def process_voice(voice, sr, root, mode, amount, speed_ms, reverb, delay, bpm=12
     x = voice.mean(axis=1, keepdims=True)
     peak = float(np.abs(x).max())
     if peak < 1e-4:
-        raise RuntimeError("La voce è praticamente muta: controlla il file.")
+        raise RuntimeError("The vocals are silent: check the file.")
     x = x * (0.7 / peak)
     x = autotune(x, sr, root, mode, amount / 100, speed_ms)
     x = _board(HighpassFilter(90),

@@ -14,6 +14,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import audio_utils as au  # noqa: E402
 import paths  # noqa: E402
+from i18n import note, set_language, tr  # noqa: E402
 
 MODELS = {
     "split": "model_bs_roformer_ep_317_sdr_12.9755.ckpt",
@@ -22,9 +23,9 @@ MODELS = {
     "noise": "denoise_mel_band_roformer_aufr33_sdr_27.9959.ckpt",
 }
 CLEAN_STEPS = [
-    ("doubles", "vocals", "Tolgo le voci doppie"),
-    ("echo", "dry", "Tolgo eco e riverbero"),
-    ("noise", "dry", "Tolgo i rumori"),
+    ("doubles", "vocals", "Removing doubles"),
+    ("echo", "dry", "Removing echo and reverb"),
+    ("noise", "dry", "Removing noise"),
 ]
 
 
@@ -39,7 +40,7 @@ def to_wav(src, dst):
     result = subprocess.run(cmd, capture_output=True, text=True, errors="replace",
                             creationflags=paths.NO_WINDOW)
     if result.returncode != 0:
-        raise RuntimeError("Non riesco a leggere il file audio: " + result.stderr.strip()[-300:])
+        raise RuntimeError(tr("I can't read the audio file: {}", result.stderr.strip()[-300:]))
 
 
 def run_voice(cmd):
@@ -76,7 +77,7 @@ class Engine:
         return stems
 
     def split(self, src):
-        emit("step", text="Separo voce e beat")
+        emit("step", text=tr("Splitting vocals and beat"))
         stems = self.run_model("split", src)
         return stems["vocals"], stems["instrumental"]
 
@@ -84,14 +85,14 @@ class Engine:
         current = voice
         for i, (key, stem, label) in enumerate(CLEAN_STEPS):
             if opts.get(key):
-                emit("step", text=label)
+                emit("step", text=tr(label))
                 # nomi corti: evitano percorsi troppo lunghi su Windows
                 short = self.work / f"c{i}.wav"
                 shutil.copy(current, short)
                 current = self.run_model(key, short)[stem]
         data, sr = au.read(current)
         if opts.get("polish"):
-            emit("step", text="Rifinitura finale")
+            emit("step", text=tr("Final polish"))
             data = au.polish(data, sr)
         out = self.work / "clean.wav"
         au.write(out, data, sr)
@@ -104,35 +105,35 @@ class Engine:
         beat = au.read(beat_file)[0] if beat_file else None
         key = opts.get("key", "auto")
         if key == "auto":
-            emit("step", text="Trovo la tonalità")
+            emit("step", text=tr("Finding the key"))
             root, mode = fx.detect_key(beat if beat is not None else data, sr)
         else:
             root, mode = int(key.split(":")[0]), key.split(":")[1]
-        name = f"{fx.NOTES[root]} {'maggiore' if mode == 'maj' else 'minore'}"
-        emit("step", text=f"Autotune ed effetti ({name})")
+        name = f"{note(root)} {tr('major' if mode == 'maj' else 'minor')}"
+        emit("step", text=tr("Autotune and effects ({})", name))
         bpm = fx.detect_bpm(beat, sr) if beat is not None else 120.0
         processed = fx.process_voice(data, sr, root, mode, opts.get("autotune", 75),
                                      opts.get("speed", 60), opts.get("reverb", 30),
                                      opts.get("delay", 15), bpm, opts.get("air", 40))
         out = self.work / "voice_fx.wav"
         au.write(out, processed * (0.89 / max(float(abs(processed).max()), 1e-6)), sr)
-        results = {"Voce mixata": out}
+        results = {tr("Mixed vocals"): out}
         if beat is not None:
-            emit("step", text="Unisco voce e beat")
+            emit("step", text=tr("Joining vocals and beat"))
             final = self.work / "final.wav"
             au.write(final, fx.master(processed, beat, sr, opts.get("voice_db", 0)), sr)
-            results["Mix finale"] = final
+            results[tr("Final mix")] = final
         return results
 
     def convert(self, voice, profile, opts):
-        emit("step", text="Trasformo nella tua voce (stesso flow e intonazione)")
+        emit("step", text=tr("Turning it into your voice (same flow and melody)"))
         out = self.work / "converted.wav"
         cmd = [str(paths.python("voce")), str(Path(__file__).parent / "voice.py"),
                "--source", str(voice), "--reference", str(profile), "--output", str(out),
                "--pitch", str(opts.get("pitch", "auto")),
                "--steps", str(int(opts.get("steps", 30)))]
         if run_voice(cmd) != 0:
-            raise RuntimeError("La conversione voce non è riuscita (dettagli nel log).")
+            raise RuntimeError(tr("Voice conversion failed (details in the log)."))
         return out
 
 
@@ -147,19 +148,20 @@ def unique_dir(base, name):
 
 
 def run(job):
+    set_language(job.get("lang", "en"))
     source = Path(job["input"])
     if not source.is_file():
-        raise RuntimeError(f"File non trovato: {source}")
+        raise RuntimeError(tr("File not found: {}", source))
     mode = job["mode"]  # split | clean | voice | mix
     opts = job.get("options", {})
     profile = paths.profile()
     if mode == "voice" and not profile.is_file():
-        raise RuntimeError("Prima registra o importa la tua voce.")
+        raise RuntimeError(tr("Record or import your voice first."))
 
     with tempfile.TemporaryDirectory(prefix="xelo_", ignore_cleanup_errors=True) as tmp:
         engine = Engine(tmp)
         wav = Path(tmp) / "input.wav"
-        emit("step", text="Leggo il file")
+        emit("step", text=tr("Reading the file"))
         to_wav(source, wav)
 
         results = {}
@@ -168,33 +170,33 @@ def run(job):
             voice, beat = engine.split(wav)
 
         if mode == "split":
-            results = {"Voce": voice, "Beat": beat}
+            results = {tr("Vocals"): voice, tr("Beat"): beat}
         elif mode == "clean":
-            results["Voce pulita"] = engine.clean(voice, opts)
+            results[tr("Clean vocals")] = engine.clean(voice, opts)
             if beat:
-                results["Beat"] = beat
+                results[tr("Beat")] = beat
         elif mode == "voice":
             # pulire prima rende la conversione molto più fedele
             prepared = engine.clean(voice, opts)
             text, spans = opts.get("lyrics", "").strip(), []
             if text:
-                emit("step", text="Seguo il testo parola per parola")
+                emit("step", text=tr("Following the lyrics word by word"))
                 import lyrics
                 spans = lyrics.align(str(prepared), text)
                 clear = lyrics.apply(prepared, Path(tmp) / "clear.wav", spans, 0.7)
             converted = engine.convert(clear if spans else prepared, profile, opts)
             if spans:
                 converted = lyrics.apply(converted, Path(tmp) / "converted_clear.wav", spans, 0.8)
-            results["La tua voce"] = converted
+            results[tr("Your voice")] = converted
             if beat:
-                emit("step", text="Rimetto la tua voce sul beat")
+                emit("step", text=tr("Putting your voice back on the beat"))
                 v, sr = au.read(converted)
                 b, _ = au.read(beat)
                 original, _ = au.read(prepared)
                 mixed = Path(tmp) / "mix.wav"
                 au.write(mixed, au.mix(v, b, sr, original), sr)
-                results["Canzone con la tua voce"] = mixed
-                results["Beat"] = beat
+                results[tr("Song with your voice")] = mixed
+                results[tr("Beat")] = beat
         elif mode == "mix":
             beat_wav = None
             if job.get("beat"):
@@ -246,7 +248,7 @@ def main():
         traceback.print_exc()
         message = str(exc) or exc.__class__.__name__
         if "out of memory" in message.lower():
-            message = "La scheda video non ha abbastanza memoria: chiudi giochi e altri programmi e riprova."
+            message = tr("Your graphics card ran out of memory: close games and other programs and try again.")
         emit("error", text=message)
         sys.exit(1)
 
