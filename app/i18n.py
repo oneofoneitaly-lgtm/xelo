@@ -197,6 +197,23 @@ STRINGS = {
     'Fine tuning': ('Regolazioni', 'Ajuste fino', 'Réglages fins', 'Feineinstellung'),
     'Record the guide': ('Registra la guida', 'Grabar la guía', 'Enregistrer le guide', 'Guide aufnehmen'),
     'Tools': ('Strumenti', 'Herramientas', 'Outils', 'Werkzeuge'),
+    'Preparing your recordings': ('Preparo le tue registrazioni', 'Preparando tus grabaciones', 'Préparation de vos enregistrements', 'Bereite deine Aufnahmen vor'),
+    'Loading the voice engine': ('Carico il motore vocale', 'Cargando el motor de voz', 'Chargement du moteur vocal', 'Lade die Stimm-Engine'),
+    'Learning your voice: step {} of {} (about {} min left)': ('Imparo la tua voce: passo {} di {} (circa {} min)', 'Aprendiendo tu voz: paso {} de {} (unos {} min)', "J'apprends votre voix : étape {} sur {} (environ {} min)", 'Lerne deine Stimme: Schritt {} von {} (ca. {} min)'),
+    'Saving your voice model': ('Salvo il modello della tua voce', 'Guardando el modelo de tu voz', 'Enregistrement de votre modèle vocal', 'Speichere dein Stimmmodell'),
+    'Add more recordings: I need at least 1 minute of voice.': ('Aggiungi altre registrazioni: serve almeno 1 minuto di voce.', 'Añade más grabaciones: necesito al menos 1 minuto de voz.', 'Ajoutez des enregistrements : il faut au moins 1 minute de voix.', 'Mehr Aufnahmen nötig: mindestens 1 Minute Stimme.'),
+    'Training failed (details in the log).': ('Allenamento non riuscito (dettagli nel log).', 'Falló el entrenamiento (detalles en el registro).', "L'entraînement a échoué (détails dans le journal).", 'Training fehlgeschlagen (Details im Protokoll).'),
+    'Xelo studies your voice and sounds much more like you. Add only your voice, singing and talking, with no beat and no autotune: at least 1 minute, 10 or more is much better.': ('Xelo studia la tua voce e ti somiglia molto di più. Aggiungi solo la tua voce, cantata e parlata, senza beat e senza autotune: almeno 1 minuto, con 10 o più è molto meglio.', 'Xelo estudia tu voz y se parece mucho más a ti. Añade solo tu voz, cantada y hablada, sin beat ni autotune: mínimo 1 minuto, con 10 o más es mucho mejor.', "Xelo étudie votre voix et vous ressemble bien plus. Ajoutez seulement votre voix, chantée et parlée, sans beat ni autotune : au moins 1 minute, 10 ou plus c'est bien mieux.", 'Xelo lernt deine Stimme und klingt viel mehr wie du. Nur deine Stimme, gesungen und gesprochen, ohne Beat und Autotune: mindestens 1 Minute, ab 10 viel besser.'),
+    'Add recordings': ('Aggiungi registrazioni', 'Añadir grabaciones', 'Ajouter des enregistrements', 'Aufnahmen hinzufügen'),
+    'Empty': ('Svuota', 'Vaciar', 'Vider', 'Leeren'),
+    'Train my voice': ('Allena la mia voce', 'Entrenar mi voz', 'Entraîner ma voix', 'Meine Stimme trainieren'),
+    'Use the trained voice': ('Usa la voce allenata', 'Usar la voz entrenada', 'Utiliser la voix entraînée', 'Trainierte Stimme nutzen'),
+    'Train my voice (most realistic)': ('Allena la mia voce (più realistica)', 'Entrenar mi voz (más realista)', 'Entraîner ma voix (plus réaliste)', 'Meine Stimme trainieren (realistischer)'),
+    'Remove all the training recordings?': ('Togliere tutte le registrazioni di allenamento?', '¿Quitar todas las grabaciones de entrenamiento?', "Retirer tous les enregistrements d'entraînement ?", 'Alle Trainingsaufnahmen entfernen?'),
+    'Recordings: {} min': ('Registrazioni: {} min', 'Grabaciones: {} min', 'Enregistrements : {} min', 'Aufnahmen: {} min'),
+    '✓ Voice trained': ('✓ Voce allenata', '✓ Voz entrenada', '✓ Voix entraînée', '✓ Stimme trainiert'),
+    'Training can take from a few minutes (NVIDIA card) to hours (processor only). Leave the PC on and plugged in. Start now?': ("L'allenamento può durare da alcuni minuti (scheda NVIDIA) a ore (solo processore). Lascia il PC acceso e in carica. Inizio?", 'Puede tardar de minutos (tarjeta NVIDIA) a horas (solo procesador). Deja el PC encendido y enchufado. ¿Empiezo?', 'Cela peut durer de quelques minutes (carte NVIDIA) à des heures (processeur seul). Laissez le PC allumé et branché. Commencer ?', 'Dauert Minuten (NVIDIA) bis Stunden (nur Prozessor). PC an und am Strom lassen. Starten?'),
+    'Delete your saved voice, recordings and trained model?': ('Eliminare voce salvata, registrazioni e modello allenato?', '¿Eliminar voz guardada, grabaciones y modelo entrenado?', 'Supprimer la voix, les enregistrements et le modèle entraîné ?', 'Stimme, Aufnahmen und Modell löschen?'),
 }
 
 

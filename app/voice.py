@@ -51,11 +51,14 @@ def main():
     parser.add_argument("--pitch", default="0", help="auto | parlato | semitoni")
     parser.add_argument("--steps", type=int, default=30)
     parser.add_argument("--prefetch", action="store_true")
+    parser.add_argument("--model", help="modello allenato sulla voce dell'utente")
+    parser.add_argument("--model-config")
     a = parser.parse_args()
     paths.prepare_env()
     # percorsi assoluti prima di cambiare cartella
-    source, reference, output = (str(Path(p).resolve()) if p else None
-                                 for p in (a.source, a.reference, a.output))
+    source, reference, output, model, config = (
+        str(Path(p).resolve()) if p else None
+        for p in (a.source, a.reference, a.output, a.model, a.model_config))
 
     import torch
     cuda = torch.cuda.is_available()
@@ -73,7 +76,7 @@ def main():
     else:
         shift = int(a.pitch)
 
-    convert(inference, source, reference, output, a.steps, shift, auto, cuda)
+    convert(inference, source, reference, output, a.steps, shift, auto, cuda, model, config)
 
 
 # Seed-VC lavora su finestre di 30 s che comprendono anche il campione della voce:
@@ -82,7 +85,8 @@ REFERENCE_SECONDS = 12
 PART_SECONDS = 16
 
 
-def convert(inference, source, reference, output, steps, shift, auto, cuda):
+def convert(inference, source, reference, output, steps, shift, auto, cuda,
+            model=None, config=None):
     import numpy as np
     data, sr = au.read(source)
     mono = data.mean(axis=1)
@@ -112,7 +116,8 @@ def convert(inference, source, reference, output, steps, shift, auto, cuda):
             au.write(src, piece[:, None], sr)
             inference.main(vc_args(source=str(src), target=str(ref), output=str(out_dir),
                                    diffusion_steps=steps, semi_tone_shift=shift,
-                                   auto_f0_adjust=auto, fp16=cuda))
+                                   auto_f0_adjust=auto, fp16=cuda,
+                                   checkpoint=model, config=config))
             converted, out_sr = au.read(next(out_dir.glob("*.wav")))
             converted = converted.mean(axis=1)
             if out_sr != sr:

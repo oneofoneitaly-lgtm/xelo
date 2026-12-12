@@ -60,3 +60,18 @@ def test_export_formats(tmp_path):
         folder.mkdir()
         final = worker.export(src, folder, "voce", fmt)
         assert final.suffix == "." + ext and final.stat().st_size > 1000
+
+
+def test_training_clips(tmp_path):
+    """Dalle registrazioni escono frasi brevi, senza i silenzi."""
+    import train
+    t = np.linspace(0, 5, 5 * au.SR, endpoint=False, dtype="float32")
+    voice = 0.3 * np.sin(2 * np.pi * 220 * t)
+    silence = np.zeros(3 * au.SR, "float32")
+    (tmp_path / "rec").mkdir()
+    au.write(tmp_path / "rec" / "a.wav", np.concatenate([voice, silence, voice])[:, None], au.SR)
+    seconds = train.prepare_clips(tmp_path / "rec", tmp_path / "clips", 6)
+    clips = list((tmp_path / "clips").glob("*.wav"))
+    assert 9 < seconds < 11.5 and len(clips) >= 2
+    assert all(au.seconds(c) <= 6.5 for c in clips)
+    assert not len(au.trim_silence(silence, au.SR))

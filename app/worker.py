@@ -152,6 +152,9 @@ class Engine:
                "--source", str(voice), "--reference", str(profile), "--output", str(out),
                "--pitch", str(opts.get("pitch", "0")),
                "--steps", str(int(opts.get("steps", 30)))]
+        if opts.get("use_model", True) and paths.model().is_file():
+            print("Uso il modello allenato sulla tua voce", flush=True)
+            cmd += ["--model", str(paths.model()), "--model-config", str(paths.model_config())]
         if run_voice(cmd) != 0:
             raise RuntimeError(tr("Voice conversion failed (details in the log)."))
         return out
@@ -181,8 +184,24 @@ def unique_dir(base, name):
     return target
 
 
+def train(job):
+    opts = job.get("options", {})
+    cmd = [str(paths.python("voce")), str(Path(__file__).parent / "train.py"),
+           "--data", str(paths.recordings()), "--lang", job.get("lang", "en"),
+           "--steps", str(int(opts.get("steps", 0))),
+           "--min-seconds", str(opts.get("min_seconds", 60))]
+    code = run_voice(cmd)
+    if code == 3:
+        raise RuntimeError(tr("Add more recordings: I need at least 1 minute of voice."))
+    if code != 0:
+        raise RuntimeError(tr("Training failed (details in the log)."))
+    emit("done", folder=str(paths.model().parent), files=[])
+
+
 def run(job):
     set_language(job.get("lang", "en"))
+    if job["mode"] == "train":
+        return train(job)
     source = Path(job["input"])
     if not source.is_file():
         raise RuntimeError(tr("File not found: {}", source))

@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -136,6 +137,7 @@ class VoicePage(Page, CleanOptions):
         tip = label(tr("Sing or talk for 25-60 seconds in a quiet room, with no beat. "
                     "The cleaner the recording, the closer the result."), "muted")
         self.box.insertWidget(1, card(self.profile_state, tip, buttons))
+        self.box.insertWidget(2, self.training_card())
 
         self.pitch = QComboBox()
         for text, value in (("Same as original (recommended)", "0"),
@@ -162,8 +164,81 @@ class VoicePage(Page, CleanOptions):
         self.polish.setChecked(False)
         self.update_profile()
 
+    def training_card(self):
+        hint = label(tr("Xelo studies your voice and sounds much more like you. Add only your "
+                        "voice, singing and talking, with no beat and no autotune: at least "
+                        "1 minute, 10 or more is much better."), "muted")
+        self.material = label("", "rowtitle")
+        self.add_takes = button(tr("Add recordings"), on_click=self.import_takes)
+        self.clear_takes = button(tr("Empty"), "ghost", self.remove_takes)
+        self.train_button = button(tr("Train my voice"), "primary", self.train)
+        buttons = QHBoxLayout()
+        buttons.addWidget(self.add_takes)
+        buttons.addWidget(self.clear_takes)
+        buttons.addStretch()
+        buttons.addWidget(self.train_button)
+        self.use_model = check(tr("Use the trained voice"),
+                               bool(setting(self.app.settings, "use_model")))
+        self.use_model.toggled.connect(
+            lambda on: self.app.settings.setValue("use_model", int(on)))
+        return card(hint, self.material, buttons, separator(), self.use_model,
+                    title=tr("Train my voice (most realistic)"))
+
+    def add_take(self, source):
+        """Copia una registrazione (qualsiasi formato) nel materiale di allenamento."""
+        folder = paths.recordings()
+        folder.mkdir(parents=True, exist_ok=True)
+        target = folder / f"{time.time_ns()}.wav"
+        result = subprocess.run([paths.ffmpeg(), "-y", "-loglevel", "error", "-i", str(source),
+                                 "-vn", "-ac", "1", "-ar", str(au.SR), str(target)],
+                                capture_output=True, creationflags=paths.NO_WINDOW)
+        if result.returncode != 0:
+            target.unlink(missing_ok=True)
+            return None
+        return target
+
+    def import_takes(self):
+        files, _ = QFileDialog.getOpenFileNames(self, tr("Choose audio with YOUR voice"), "",
+                                                audio_filter())
+        added = [take for take in map(self.add_take, files) if take]
+        if len(added) < len(files):
+            QMessageBox.warning(self, "Xelo", tr("I can't read this file."))
+        if added and not paths.profile().is_file():
+            self.save_profile(*au.read(added[0]))
+        self.update_profile()
+        self.app.refresh()
+
+    def remove_takes(self):
+        answer = QMessageBox.question(self, "Xelo", tr("Remove all the training recordings?"))
+        if answer == QMessageBox.Yes:
+            shutil.rmtree(paths.recordings(), ignore_errors=True)
+            self.update_profile()
+
+    def minutes(self):
+        # WAV mono 16 bit o superiore: la durata si legge dall'intestazione
+        return sum(au.seconds(f) for f in paths.recordings().glob("*.wav")) / 60
+
+    def update_training(self):
+        minutes = self.minutes()
+        text = tr("Recordings: {} min", f"{minutes:.1f}")
+        if paths.model().is_file():
+            text += "   ·   " + tr("✓ Voice trained")
+        self.material.setText(text)
+        self.clear_takes.setEnabled(minutes > 0)
+        self.use_model.setVisible(paths.model().is_file())
+        self.train_button.setEnabled(minutes >= 1 and self.app.process is None
+                                     and self.stream is None)
+
+    def train(self):
+        answer = QMessageBox.question(
+            self, "Xelo", tr("Training can take from a few minutes (NVIDIA card) to hours "
+                             "(processor only). Leave the PC on and plugged in. Start now?"))
+        if answer == QMessageBox.Yes:
+            self.app.launch({"mode": "train", "options": {}})
+
     def options(self):
-        return {**self.clean_values(), "pitch": self.pitch.currentData(),
+        return {**self.clean_values(), "use_model": self.use_model.isChecked(),
+                "pitch": self.pitch.currentData(),
                 "steps": self.quality.currentData(),
                 "lyrics": self.lyrics.toPlainText()}
 
@@ -175,6 +250,12 @@ class VoicePage(Page, CleanOptions):
         self.profile_state.setText(tr("✓ Your voice is saved" if exists
                                       else "1. Add your voice (only once)"))
         self.listen.setEnabled(exists)
+        self.update_training()
+
+    def save_take(self, data):
+        if len(data) >= au.SR * 3:
+            paths.recordings().mkdir(parents=True, exist_ok=True)
+            au.write(paths.recordings() / f"{time.time_ns()}.wav", data, au.SR)
 
     def save_profile(self, data, sr):
         ref = au.voice_reference(data, sr)
@@ -213,7 +294,9 @@ class VoicePage(Page, CleanOptions):
             self.timer.stop()
             self.rec.setText(tr("●  Record my voice"))
             if self.frames:
-                self.save_profile(np.concatenate(self.frames), au.SR)
+                data = np.concatenate(self.frames)
+                self.save_take(data)  # ogni registrazione vale anche per l'allenamento
+                self.save_profile(data, au.SR)
         self.app.refresh()
 
     def import_voice(self):
@@ -229,6 +312,7 @@ class VoicePage(Page, CleanOptions):
                 QMessageBox.warning(self, "Xelo", tr("I can't read this file."))
                 return
             data, sr = au.read(wav)
+        self.add_take(path)
         self.save_profile(data, sr)
 
 
@@ -355,7 +439,8 @@ class GuidePage(Page):
         return {**fx.PRESETS[self.preset.currentData()], "flow": self.flow.currentData(),
                 "already_me": self.already_me.isChecked(), "lyrics": self.lyrics.toPlainText(),
                 "echo": True, "noise": True, "pitch": "0",
-                "steps": int(self.app.settings.value("steps", 30)), "key": "auto"}
+                "steps": int(self.app.settings.value("steps", 30)), "key": "auto",
+                "use_model": bool(setting(self.app.settings, "use_model"))}
 
 
 class Main(QMainWindow):
@@ -499,6 +584,8 @@ class Main(QMainWindow):
         for page in getattr(self, "pages", []):
             if isinstance(page, Page):
                 page.button.setEnabled(self.process is None and page.ready())
+            if isinstance(page, VoicePage):
+                page.update_training()
 
     def play(self, path):
         url = QUrl.fromLocalFile(str(path))
@@ -520,15 +607,19 @@ class Main(QMainWindow):
         self.open_folder.hide()
 
     def start(self, page):
+        self.launch({"mode": page.mode, "input": page.drop.path, "options": page.options(),
+                     **page.extra()})
+
+    def launch(self, job):
         try:
             Path(self.output_dir()).mkdir(parents=True, exist_ok=True)
         except OSError:
             QMessageBox.warning(self, "Xelo", tr("I can't write to the results folder."))
             return
         self.clear_results()
-        job = {"mode": page.mode, "input": page.drop.path, "output_dir": self.output_dir(),
-               "options": page.options(), "lang": language(),
-               "format": setting(self.settings, "format"), **page.extra()}
+        job = {"output_dir": self.output_dir(), "lang": language(),
+               "format": setting(self.settings, "format"), **job}
+        self.mode = job["mode"]
         fd, self.job_file = tempfile.mkstemp(suffix=".json")
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(job, f)
@@ -584,7 +675,7 @@ class Main(QMainWindow):
                 item.clicked.connect(lambda *_: self.mark_playing(self.player.playbackState()))
                 self.results.addWidget(item, i // 2, i % 2)
                 self.result_buttons.append((item, result["path"]))
-            self.open_folder.show()
+            self.open_folder.setVisible(bool(data["files"]))
 
     def finished(self, *_):
         if self.process is None:
@@ -602,7 +693,7 @@ class Main(QMainWindow):
             if setting(self.settings, "sound_done"):
                 QApplication.beep()
                 QApplication.alert(self)
-            if setting(self.settings, "open_done"):
+            if setting(self.settings, "open_done") and self.mode != "train":
                 QDesktopServices.openUrl(QUrl.fromLocalFile(self.folder))
         else:
             self.status.setText(tr("Failed"))

@@ -23,6 +23,9 @@ Xelo si aggiorna da solo: a ogni apertura controlla se c'è una versione nuova.
   con lo stesso flow, ritmo e intonazione, anche già rimesso sul beat.
 
   Se incolli il testo, le parole escono più chiare.
+- **Allena la mia voce**: aggiungi registrazioni della tua voce (almeno 1 minuto, meglio 10+) e premi
+  il bottone: il motore si adatta a te e la conversione ti somiglia di più. Con NVIDIA è veloce, solo con il
+  processore può richiedere ore.
 - **Da vocale**: registra la guida (il beat suona in cuffia) o trascina un vocale, incolla il testo
   → pezzo mixato con la tua voce.
   Stili: Melodico, Trap, Drill, Rap, Pop, R&B, Reggaeton, Rock, Indie, Lo-fi, Naturale, Atmosferico.

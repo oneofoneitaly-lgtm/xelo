@@ -17,7 +17,8 @@ from widgets import Switch
 
 FORMATS = (("WAV", "wav"), ("WAV 16-bit", "wav16"), ("FLAC", "flac"), ("MP3 320 kbps", "mp3"))
 DEFAULTS = {"theme": "dark", "scale": 100, "animations": 1, "format": "wav", "steps": 30,
-            "style": "Melodic", "mic": "", "device": "auto", "open_done": 0, "sound_done": 1}
+            "style": "Melodic", "mic": "", "device": "auto", "open_done": 0, "sound_done": 1,
+            "use_model": 1}
 
 
 def setting(settings, key):
@@ -134,7 +135,7 @@ class SettingsPage(QScrollArea):
                          button(tr("Change"), on_click=app.choose_output))
         folder_row.itemAt(0).layout().addWidget(self.folder)
         self.delete = button(tr("Delete"), "danger", self.delete_voice)
-        self.delete.setEnabled(paths.profile().is_file())
+        self.delete.setEnabled(paths.profile().is_file() or paths.model().is_file())
         section(tr("Files"), folder_row,
                 row(tr("Saved voice"),
                     button(tr("▶  Listen"), on_click=lambda: app.play(paths.profile())),
@@ -191,10 +192,12 @@ class SettingsPage(QScrollArea):
     def delete_voice(self):
         if self.app.process is not None:
             return
-        answer = QMessageBox.question(self, "Xelo", tr("Delete your saved voice?"))
+        answer = QMessageBox.question(self, "Xelo", tr("Delete your saved voice, recordings and trained model?"))
         if answer == QMessageBox.Yes:
             self.app.release_player()
-            paths.profile().unlink(missing_ok=True)
+            for file in (paths.profile(), paths.model(), paths.model_config(), paths.model_info()):
+                file.unlink(missing_ok=True)
+            shutil.rmtree(paths.recordings(), ignore_errors=True)
             self.delete.setEnabled(False)
             self.app.voice_changed()
 

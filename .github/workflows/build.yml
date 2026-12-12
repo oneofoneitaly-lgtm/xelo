@@ -77,6 +77,26 @@ jobs:
             if ($LASTEXITCODE -ne 0) { exit 1 }
           }
           Get-ChildItem C:\out -Recurse
+      - name: Prova allenamento della voce e conversione col modello
+        shell: pwsh
+        run: |
+          $py = "C:\xelo\envs\studio\Scripts\python.exe"
+          New-Item -ItemType Directory C:\xelo\voce\registrazioni -Force | Out-Null
+          $n = 0
+          foreach ($f in Get-ChildItem C:\xelo\seed-vc\examples\reference\*.wav | Select-Object -First 3) {
+            & C:\xelo\bin\ffmpeg.exe -y -loglevel error -i $f.FullName -ac 1 -ar 44100 "C:\xelo\voce\registrazioni\$n.wav"
+            $n++
+          }
+          @{mode="train"; options=@{steps=3; min_seconds=10}} | ConvertTo-Json | Set-Content job.json -Encoding utf8NoBOM
+          & $py C:\xelo\app\worker.py --job job.json
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          if (-not (Test-Path C:\xelo\voce\modello.pth)) { exit 1 }
+          Get-ChildItem C:\xelo\voce
+          $src = (Get-ChildItem C:\xelo\seed-vc\examples\source\*.wav | Select-Object -First 1).FullName
+          @{mode="voice"; input=$src; output_dir="C:\out"; options=@{pitch="0"; steps=4}} | ConvertTo-Json | Set-Content job.json -Encoding utf8NoBOM
+          & $py C:\xelo\app\worker.py --job job.json | Tee-Object voce.log
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          if (-not (Select-String -Path voce.log -Pattern "modello allenato" -Quiet)) { exit 1 }
       - name: Prova interfaccia e primo avvio
         shell: pwsh
         run: |

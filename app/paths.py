@@ -25,6 +25,22 @@ def profile():
     return home() / "voce" / "la_mia_voce.wav"
 
 
+def recordings():
+    return home() / "voce" / "registrazioni"
+
+
+def model():
+    return home() / "voce" / "modello.pth"
+
+
+def model_config():
+    return home() / "voce" / "modello.yml"
+
+
+def model_info():
+    return home() / "voce" / "modello.json"
+
+
 def python(env):
     folder = home() / "envs" / env
     if sys.platform == "win32":

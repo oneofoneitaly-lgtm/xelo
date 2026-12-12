@@ -131,3 +131,24 @@ def split_at_pauses(mono, sr, max_seconds):
         start = cut
     parts.append((start * hop, len(mono)))
     return parts
+
+
+def trim_silence(mono, sr, floor_db=-42.0):
+    """Toglie il silenzio all'inizio e alla fine (vuoto se non c'è voce)."""
+    frame = max(1, int(sr * 0.02))
+    count = len(mono) // frame
+    if not count:
+        return mono[:0]
+    rms = np.sqrt(np.mean(mono[: count * frame].reshape(count, frame) ** 2, axis=1))
+    loud = np.nonzero(rms > max(10 ** (floor_db / 20), rms.max() * 0.03))[0]
+    if not len(loud):
+        return mono[:0]
+    return mono[max(0, loud[0] - 3) * frame: (loud[-1] + 4) * frame]
+
+
+def seconds(path):
+    """Durata di un file audio senza caricarlo."""
+    try:
+        return sf.info(str(path)).duration
+    except RuntimeError:
+        return 0.0
