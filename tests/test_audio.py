@@ -1,0 +1,44 @@
+import sys
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).parent.parent / "app"))
+import audio_utils as au
+
+SR = au.SR
+
+
+def tone(seconds, amp=0.5, hz=220):
+    t = np.arange(int(SR * seconds)) / SR
+    return (amp * np.sin(2 * np.pi * hz * t)).astype(np.float32)[:, None]
+
+
+def test_polish_gates_pauses_and_normalizes():
+    noise = np.random.default_rng(0).normal(0, 0.001, (SR, 1)).astype(np.float32)
+    out = au.polish(np.concatenate([tone(1), noise, tone(1)]), SR)
+    assert abs(np.abs(out).max() - 10 ** (-1 / 20)) < 1e-3
+    assert np.abs(out[int(1.5 * SR):int(1.9 * SR)]).max() < 0.001
+
+
+def test_declick():
+    x = tone(1, 0.2)
+    x[5000] = 0.95
+    assert abs(au.declick(x)[5000, 0]) < 0.3
+
+
+def test_reference_removes_silence():
+    x = np.concatenate([np.zeros((SR * 3, 1), np.float32), tone(2)])
+    assert 1.9 * SR < len(au.voice_reference(x, SR)) < 2.3 * SR
+
+
+def test_mix_lengths_and_peak():
+    out = au.mix(tone(2, 0.9), np.repeat(tone(3, 0.9), 2, 1), SR, tone(2, 0.9))
+    assert out.shape == (SR * 3, 2) and np.abs(out).max() <= 0.981
+
+
+def test_octave_shift():
+    assert au.octave_shift(110, 220) == 12
+    assert au.octave_shift(220, 110) == -12
+    assert au.octave_shift(200, 230) == 0
+    assert au.octave_shift(None, 230) == 0

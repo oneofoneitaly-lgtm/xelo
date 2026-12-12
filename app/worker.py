@@ -1,0 +1,209 @@
+"""Motore di Xelo: esegue un lavoro descritto in un file JSON.
+
+Parla con l'interfaccia stampando righe '@XELO {json}'.
+"""
+import argparse
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+import traceback
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+import audio_utils as au  # noqa: E402
+import paths  # noqa: E402
+
+MODELS = {
+    "split": "model_bs_roformer_ep_317_sdr_12.9755.ckpt",
+    "doubles": "mel_band_roformer_karaoke_aufr33_viperx_sdr_10.1956.ckpt",
+    "echo": "dereverb-echo_mel_band_roformer_sdr_13.4843_v2.ckpt",
+    "noise": "denoise_mel_band_roformer_aufr33_sdr_27.9959.ckpt",
+}
+CLEAN_STEPS = [
+    ("doubles", "vocals", "Tolgo le voci doppie"),
+    ("echo", "dry", "Tolgo eco e riverbero"),
+    ("noise", "dry", "Tolgo i rumori"),
+]
+
+
+def emit(kind, **data):
+    print("@XELO " + json.dumps({"type": kind, **data}), flush=True)
+
+
+def to_wav(src, dst):
+    """Qualsiasi audio/video -> WAV 44.1 kHz stereo."""
+    cmd = [paths.ffmpeg(), "-y", "-loglevel", "error", "-i", str(src),
+           "-vn", "-ac", "2", "-ar", str(au.SR), str(dst)]
+    result = subprocess.run(cmd, capture_output=True, text=True, errors="replace",
+                            creationflags=paths.NO_WINDOW)
+    if result.returncode != 0:
+        raise RuntimeError("Non riesco a leggere il file audio: " + result.stderr.strip()[-300:])
+
+
+def run_voice(cmd):
+    sys.stdout.flush()
+    # handle passati esplicitamente: senza, su Windows l'output del figlio va perso
+    return subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=sys.stdout, stderr=sys.stderr,
+                          creationflags=paths.NO_WINDOW).returncode
+
+
+class Engine:
+    def __init__(self, work):
+        self.work = Path(work)
+        self._sep = None
+
+    def separator(self, model):
+        from audio_separator.separator import Separator
+        if self._sep is None:
+            self._sep = Separator(model_file_dir=str(paths.models()), output_dir=str(self.work),
+                                  output_format="WAV", use_soundfile=True)
+        self._sep.load_model(model_filename=model)
+        return self._sep
+
+    def run_model(self, key, src):
+        """Ritorna {nome_stem_minuscolo: percorso}."""
+        outputs = self.separator(MODELS[key]).separate(str(src))
+        stems = {}
+        for name in outputs:
+            path = Path(name)
+            if not path.is_absolute():
+                path = self.work / path
+            tail = path.stem[len(Path(src).stem):].lower()
+            stem = tail[tail.find("(") + 1 : tail.find(")")]
+            stems[stem] = path
+        return stems
+
+    def split(self, src):
+        emit("step", text="Separo voce e beat")
+        stems = self.run_model("split", src)
+        return stems["vocals"], stems["instrumental"]
+
+    def clean(self, voice, opts):
+        current = voice
+        for i, (key, stem, label) in enumerate(CLEAN_STEPS):
+            if opts.get(key):
+                emit("step", text=label)
+                # nomi corti: evitano percorsi troppo lunghi su Windows
+                short = self.work / f"c{i}.wav"
+                shutil.copy(current, short)
+                current = self.run_model(key, short)[stem]
+        data, sr = au.read(current)
+        if opts.get("polish"):
+            emit("step", text="Rifinitura finale")
+            data = au.polish(data, sr)
+        out = self.work / "clean.wav"
+        au.write(out, data, sr)
+        return out
+
+    def convert(self, voice, profile, opts):
+        emit("step", text="Trasformo nella tua voce (stesso flow e intonazione)")
+        out = self.work / "converted.wav"
+        cmd = [str(paths.python("voce")), str(Path(__file__).parent / "voice.py"),
+               "--source", str(voice), "--reference", str(profile), "--output", str(out),
+               "--pitch", str(opts.get("pitch", "auto")),
+               "--steps", str(int(opts.get("steps", 30)))]
+        if run_voice(cmd) != 0:
+            raise RuntimeError("La conversione voce non è riuscita (dettagli nel log).")
+        return out
+
+
+def unique_dir(base, name):
+    target = Path(base) / name
+    n = 2
+    while target.exists():
+        target = Path(base) / f"{name} ({n})"
+        n += 1
+    target.mkdir(parents=True)
+    return target
+
+
+def run(job):
+    source = Path(job["input"])
+    if not source.is_file():
+        raise RuntimeError(f"File non trovato: {source}")
+    mode = job["mode"]  # split | clean | voice
+    opts = job.get("options", {})
+    profile = paths.profile()
+    if mode == "voice" and not profile.is_file():
+        raise RuntimeError("Prima registra o importa la tua voce.")
+
+    with tempfile.TemporaryDirectory(prefix="xelo_", ignore_cleanup_errors=True) as tmp:
+        engine = Engine(tmp)
+        wav = Path(tmp) / "input.wav"
+        emit("step", text="Leggo il file")
+        to_wav(source, wav)
+
+        results = {}
+        voice, beat = wav, None
+        if mode == "split" or opts.get("has_beat"):
+            voice, beat = engine.split(wav)
+
+        if mode == "split":
+            results = {"Voce": voice, "Beat": beat}
+        elif mode == "clean":
+            results["Voce pulita"] = engine.clean(voice, opts)
+            if beat:
+                results["Beat"] = beat
+        elif mode == "voice":
+            # pulire prima rende la conversione molto più fedele
+            prepared = engine.clean(voice, opts)
+            converted = engine.convert(prepared, profile, opts)
+            results["La tua voce"] = converted
+            if beat:
+                emit("step", text="Rimetto la tua voce sul beat")
+                v, sr = au.read(converted)
+                b, _ = au.read(beat)
+                original, _ = au.read(prepared)
+                mixed = Path(tmp) / "mix.wav"
+                au.write(mixed, au.mix(v, b, sr, original), sr)
+                results["Canzone con la tua voce"] = mixed
+                results["Beat"] = beat
+        else:
+            raise RuntimeError(f"Modalità sconosciuta: {mode}")
+
+        out_dir = unique_dir(job["output_dir"], source.stem[:60].strip(" .") or "audio")
+        files = []
+        for label, path in results.items():
+            final = out_dir / f"{label}.wav"
+            shutil.copy(path, final)
+            files.append({"label": label, "path": str(final)})
+    emit("done", folder=str(out_dir), files=files)
+
+
+def prefetch():
+    """Scarica tutti i modelli: dopo, Xelo funziona senza internet."""
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        engine = Engine(tmp)
+        for key, model in MODELS.items():
+            emit("step", text=f"Scarico il modello: {key}")
+            engine.separator(model)
+    emit("step", text="Scarico il modello voce")
+    cmd = [str(paths.python("voce")), str(Path(__file__).parent / "voice.py"), "--prefetch"]
+    if run_voice(cmd) != 0:
+        raise RuntimeError("Download del modello voce non riuscito.")
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--job")
+    parser.add_argument("--prefetch", action="store_true")
+    args = parser.parse_args()
+    paths.prepare_env()
+    try:
+        if args.prefetch:
+            prefetch()
+        else:
+            run(json.loads(Path(args.job).read_text(encoding="utf-8")))
+    except Exception as exc:  # l'interfaccia mostra il messaggio
+        traceback.print_exc()
+        message = str(exc) or exc.__class__.__name__
+        if "out of memory" in message.lower():
+            message = "La scheda video non ha abbastanza memoria: chiudi giochi e altri programmi e riprova."
+        emit("error", text=message)
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,79 @@
+name: Build Xelo
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  exe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install pyinstaller==6.11.1 uv==0.8.17 numpy scipy soundfile pytest
+      - run: pytest -q tests
+      - name: Compila Xelo.exe
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory bin | Out-Null
+          Copy-Item (Get-Command uv).Source bin/uv.exe
+          pyinstaller --onefile --noconsole --name Xelo --paths app `
+            --add-data "app;app" --add-binary "bin/uv.exe;bin" `
+            --hidden-import paths launcher/bootstrap.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Xelo
+          path: dist/Xelo.exe
+
+  prova-reale:
+    needs: exe
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      XELO_HOME: C:\xelo
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Xelo
+      - name: Installa tutto (CPU)
+        shell: pwsh
+        run: |
+          $p = Start-Process ./Xelo.exe -ArgumentList "--install-only","--cpu" -Wait -PassThru
+          Get-Content C:\xelo\install.log -Tail 200
+          exit $p.ExitCode
+      - name: Prova separazione, pulizia e voce
+        shell: pwsh
+        run: |
+          $py = "C:\xelo\envs\studio\Scripts\python.exe"
+          $src = (Get-ChildItem C:\xelo\seed-vc\examples\source\*.wav | Select-Object -First 1).FullName
+          $ref = (Get-ChildItem C:\xelo\seed-vc\examples\reference\*.wav | Select-Object -First 1).FullName
+          New-Item -ItemType Directory C:\xelo\voce -Force | Out-Null
+          Copy-Item $ref C:\xelo\voce\la_mia_voce.wav
+          $all = @{has_beat=$true; doubles=$true; echo=$true; noise=$true; polish=$true; pitch="auto"; steps=4}
+          foreach ($mode in "split","clean","voice") {
+            @{mode=$mode; input=$src; output_dir="C:\out"; options=$all} | ConvertTo-Json | Set-Content job.json -Encoding utf8NoBOM
+            & $py C:\xelo\app\worker.py --job job.json
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+          }
+          Get-ChildItem C:\out -Recurse
+      - uses: actions/upload-artifact@v4
+        with:
+          name: risultati-prova
+          path: C:\out
+
+  release:
+    needs: [exe, prova-reale]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Xelo
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "v1.0.${{ github.run_number }}" Xelo.exe --repo "$GITHUB_REPOSITORY" --title "Xelo 1.0.${{ github.run_number }}" --notes "Scarica Xelo.exe e aprilo."
