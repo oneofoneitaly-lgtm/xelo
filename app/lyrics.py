@@ -20,6 +20,9 @@ def words(text):
     text = "".join(c for c in text if not unicodedata.combining(c))
     lines = []
     for line in text.splitlines():
+        if re.fullmatch(r"\W*(intro|outro|strofa|ritornello|bridge|hook|verse|chorus|pre-?chorus|"
+                        r"pre-?ritornello)\W*\d*\W*", line):
+            continue  # titoli delle parti, non si cantano
         found = [w.strip("'") for w in re.findall(r"[a-z']+", line)]
         found = [w for w in found if w]
         if found:

@@ -217,9 +217,8 @@ class VoicePage(Page, CleanOptions):
         self.box.insertWidget(2, card(self.profile_state, tip, row))
 
         self.pitch = QComboBox()
-        for text, value in (("Automatic (best for songs)", "auto"),
+        for text, value in (("Same as original (recommended)", "0"),
                             ("Natural speech (no beat)", "parlato"),
-                            ("Same as original", "0"),
                             ("One octave up", "12"), ("One octave down", "-12")):
             self.pitch.addItem(tr(text), value)
         self.quality = QComboBox()
@@ -243,6 +242,9 @@ class VoicePage(Page, CleanOptions):
                         "sharpens consonants. Write numbers as words."), "muted")
         self.box.addWidget(card(label("<b>" + tr("Song lyrics") + "</b>"), hint, self.lyrics))
         self.add_clean()
+        # per la conversione: gate e antirumore possono mangiare le consonanti
+        self.noise.setChecked(False)
+        self.polish.setChecked(False)
         self.update_profile()
 
     def options(self):

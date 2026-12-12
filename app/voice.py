@@ -1,7 +1,6 @@
 """Conversione voce con Seed-VC (gira nel suo ambiente Python separato)."""
 import argparse
 import os
-import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -49,7 +48,7 @@ def main():
     parser.add_argument("--source")
     parser.add_argument("--reference")
     parser.add_argument("--output")
-    parser.add_argument("--pitch", default="auto", help="auto | parlato | semitoni")
+    parser.add_argument("--pitch", default="0", help="auto | parlato | semitoni")
     parser.add_argument("--steps", type=int, default=30)
     parser.add_argument("--prefetch", action="store_true")
     a = parser.parse_args()
@@ -74,15 +73,59 @@ def main():
     else:
         shift = int(a.pitch)
 
+    convert(inference, source, reference, output, a.steps, shift, auto, cuda)
+
+
+# Seed-VC lavora su finestre di 30 s che comprendono anche il campione della voce:
+# con un campione di 12 s restano 16 s di canzone per volta (con 25 s erano solo 5).
+REFERENCE_SECONDS = 12
+PART_SECONDS = 16
+
+
+def convert(inference, source, reference, output, steps, shift, auto, cuda):
+    import numpy as np
+    data, sr = au.read(source)
+    mono = data.mean(axis=1)
+    ref_data, ref_sr = au.read(reference)
+    result = np.zeros(len(mono), np.float32)
+    parts = au.split_at_pauses(mono, sr, PART_SECONDS)
+    load, cache = inference.load_models, []
+
+    def load_once(args):
+        if not cache:
+            cache.append(load(args))
+        return cache[0]
+
+    inference.load_models = load_once
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
-        src, ref = Path(tmp) / "src.wav", Path(tmp) / "ref.wav"
-        shutil.copy(source, src)
-        shutil.copy(reference, ref)
-        out_dir = Path(tmp) / "out"
-        inference.main(vc_args(source=str(src), target=str(ref), output=str(out_dir),
-                               diffusion_steps=a.steps, semi_tone_shift=shift,
-                               auto_f0_adjust=auto, fp16=cuda))
-        shutil.copy(next(out_dir.glob("*.wav")), output)
+        ref = Path(tmp) / "ref.wav"
+        au.write(ref, ref_data[: ref_sr * REFERENCE_SECONDS], ref_sr)
+        for number, (start, end) in enumerate(parts):
+            print(f"{int(100 * number / len(parts))}%|", flush=True)
+            piece = mono[start:end]
+            if not len(piece) or np.abs(piece).max() < 2e-3:
+                continue  # silenzio: resta silenzio
+            src, out_dir = Path(tmp) / f"src{number}.wav", Path(tmp) / f"out{number}"
+            au.write(src, piece[:, None], sr)
+            inference.main(vc_args(source=str(src), target=str(ref), output=str(out_dir),
+                                   diffusion_steps=steps, semi_tone_shift=shift,
+                                   auto_f0_adjust=auto, fp16=cuda))
+            converted, out_sr = au.read(next(out_dir.glob("*.wav")))
+            converted = converted.mean(axis=1)
+            if out_sr != sr:
+                import librosa
+                converted = librosa.resample(converted, orig_sr=out_sr, target_sr=sr)
+            # stessa durata del pezzo originale: resta a tempo sul beat
+            length = min(len(converted), end - start)
+            fade = min(int(sr * 0.008), length // 2)
+            chunk = converted[:length].copy()
+            if fade:
+                ramp = np.linspace(0, 1, fade, dtype=np.float32)
+                chunk[:fade] *= ramp
+                chunk[-fade:] *= ramp[::-1]
+            result[start : start + length] = chunk
+    inference.load_models = load
+    au.write(output, result[:, None], sr)
 
 
 if __name__ == "__main__":

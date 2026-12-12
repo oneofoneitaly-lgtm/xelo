@@ -114,3 +114,20 @@ def octave_shift(source_hz, target_hz):
     if not source_hz or not target_hz:
         return 0
     return int(np.clip(round(float(np.log2(target_hz / source_hz))), -2, 2)) * 12
+
+
+def split_at_pauses(mono, sr, max_seconds):
+    """Pezzi (inizio, fine) lunghi al massimo max_seconds, tagliati nel punto più silenzioso,
+    così nessuna parola viene spezzata a metà."""
+    hop = int(sr * 0.02)
+    rms = _frame_rms(mono, hop)
+    rms = np.convolve(rms, np.ones(5) / 5, mode="same")  # pause di almeno ~100 ms
+    longest = int(max_seconds / 0.02)
+    parts, start = [], 0
+    while len(rms) - start > longest:
+        low = start + longest // 2
+        cut = low + int(np.argmin(rms[low : start + longest]))
+        parts.append((start * hop, cut * hop))
+        start = cut
+    parts.append((start * hop, len(mono)))
+    return parts

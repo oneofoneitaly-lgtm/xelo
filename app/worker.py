@@ -130,7 +130,7 @@ class Engine:
         out = self.work / "converted.wav"
         cmd = [str(paths.python("voce")), str(Path(__file__).parent / "voice.py"),
                "--source", str(voice), "--reference", str(profile), "--output", str(out),
-               "--pitch", str(opts.get("pitch", "auto")),
+               "--pitch", str(opts.get("pitch", "0")),
                "--steps", str(int(opts.get("steps", 30)))]
         if run_voice(cmd) != 0:
             raise RuntimeError(tr("Voice conversion failed (details in the log)."))

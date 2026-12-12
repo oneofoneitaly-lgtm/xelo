@@ -50,3 +50,19 @@ def test_clarify_lifts_quiet_word():
     middle = slice(int(1.3 * SR), int(1.7 * SR))
     assert np.abs(out[middle]).max() > np.abs(x[middle]).max() * 1.6
     assert np.abs(out).max() <= 0.981
+
+
+def test_section_titles_are_not_words():
+    assert lyrics.words("Ritornello\n[Strofa 2]\nE corro, corro\nVerse 1:") == [["e", "corro", "corro"]]
+
+
+def test_split_at_pauses():
+    import audio_utils as au
+    x = np.full(SR * 50, 0.3, np.float32)
+    for second in (12, 25, 37):
+        x[second * SR : second * SR + SR // 3] = 0
+    parts = au.split_at_pauses(x, SR, 16)
+    assert parts[0][0] == 0 and parts[-1][1] == len(x)
+    assert all(a[1] == b[0] for a, b in zip(parts, parts[1:]))
+    assert all((b - a) <= 16 * SR + SR // 10 for a, b in parts)
+    assert [round(b / SR) for _, b in parts[:-1]] == [12, 25, 37]
