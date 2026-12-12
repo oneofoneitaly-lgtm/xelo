@@ -758,6 +758,9 @@ class Xelo:
 def main():
     paths.prepare_env()
     paths.home().mkdir(parents=True, exist_ok=True)
+    if sys.platform == "win32":  # nella barra di Windows usa l'icona di Xelo, non di Python
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("AdryhProjects.Xelo")
     app = QApplication(sys.argv)
     app.setStyle("Fusion")
     theme.load_fonts(app)

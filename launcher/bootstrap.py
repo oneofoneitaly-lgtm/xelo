@@ -141,6 +141,46 @@ def launch():
                      env=child_env(), cwd=str(app))
 
 
+SHORTCUT_SCRIPT = """
+$shell = New-Object -ComObject WScript.Shell
+foreach ($folder in [Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs')) {
+    $link = $shell.CreateShortcut((Join-Path $folder 'Xelo.lnk'))
+    $link.TargetPath = $env:XELO_TARGET
+    $link.IconLocation = $env:XELO_TARGET + ',0'
+    $link.Description = 'Xelo - Adryh Projects'
+    $link.Save()
+}
+"""
+
+
+def install_shortcuts():
+    """Tiene una copia di Xelo in AppData e mette 'Xelo' sul desktop e nel menu Start."""
+    if not (FROZEN and sys.platform == "win32"):
+        return
+    try:
+        home = paths.home()
+        home.mkdir(parents=True, exist_ok=True)
+        exe, target = Path(sys.executable).resolve(), (home / "Xelo.exe").resolve()
+        file = BUNDLE / "app" / "VERSION"
+        version = file.read_text().strip() if file.is_file() else ""
+        marker = home / "copy-version.txt"
+        have = marker.read_text().strip() if marker.is_file() else ""
+        if exe == target:
+            marker.write_text(version)
+        elif not target.is_file() or update.parse(version) > update.parse(have):
+            shutil.copy2(exe, target)
+            marker.write_text(version)
+        done = home / "shortcut-done.txt"
+        if not done.is_file():  # una volta sola: se lo cancelli, non ritorna
+            subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command",
+                            SHORTCUT_SCRIPT], env=dict(os.environ, XELO_TARGET=str(target)),
+                           check=True, capture_output=True, timeout=30,
+                           creationflags=paths.NO_WINDOW)
+            done.write_text("ok")
+    except Exception:  # il collegamento è un di più: Xelo parte lo stesso
+        (paths.home() / "shortcut.log").write_text(traceback.format_exc(), encoding="utf-8")
+
+
 def self_update():
     """Se c'è una versione nuova la scarica e riavvia. Senza internet va avanti e basta."""
     if not FROZEN:
@@ -272,6 +312,11 @@ def main():
     headless = "--install-only" in sys.argv
     if not headless and self_update():
         return
+    if "--shortcuts" in sys.argv:  # usato dai test automatici
+        install_shortcuts()
+        return
+    if not headless:
+        install_shortcuts()
     installer = Installer(print, force_cpu)
     if headless:  # usato dai test automatici
         paths.home().mkdir(parents=True, exist_ok=True)

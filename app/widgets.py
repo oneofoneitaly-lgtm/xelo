@@ -30,7 +30,7 @@ def logo_pixmap(size):
     pix = QPixmap(size, size)
     pix.fill(Qt.transparent)
     p = QPainter(pix)
-    paint_logo(p, QRectF(0, 0, size, size))
+    paint_logo(p, QRectF(0, 0, size, size), "#ffffff", "#000000")  # icona: bianca, logo nero
     p.end()
     return pix
 

@@ -45,6 +45,12 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: Xelo
+      - name: Prova collegamento sul desktop
+        shell: pwsh
+        run: |
+          Start-Process ./Xelo.exe -ArgumentList "--shortcuts" -Wait
+          $link = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Xelo.lnk'
+          if (-not (Test-Path $link)) { Get-Content C:\xelo\shortcut.log; exit 1 }
       - name: Installa tutto (CPU)
         shell: pwsh
         run: |

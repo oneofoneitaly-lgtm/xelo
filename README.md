@@ -8,7 +8,8 @@ Font Inter (SIL Open Font License).
 ## Installazione
 1. Scarica **Xelo.exe** da *Releases*.
 2. Aprilo. Se Windows mostra "PC protetto": *Ulteriori informazioni → Esegui comunque* (l'exe non è firmato).
-3. Premi **INSTALL** (solo la prima volta, serve internet: diversi GB).
+3. Sul desktop compare **Xelo**: usa quello (il file scaricato puoi cancellarlo).
+4. Premi **INSTALL** (solo la prima volta, serve internet: diversi GB).
 
 Requisiti: Windows 10/11 a 64 bit, 8 GB di RAM (meglio 16), 15 GB liberi.
 Con una scheda NVIDIA è molto più veloce; senza funziona lo stesso, ma la voce richiede parecchi minuti.
