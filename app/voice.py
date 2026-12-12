@@ -100,9 +100,12 @@ def convert(inference, source, reference, output, steps, shift, auto, cuda):
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         ref = Path(tmp) / "ref.wav"
         au.write(ref, ref_data[: ref_sr * REFERENCE_SECONDS], ref_sr)
+        pad, half = int(sr * 0.3), int(sr * 0.02)
         for number, (start, end) in enumerate(parts):
             print(f"{int(100 * number / len(parts))}%|", flush=True)
-            piece = mono[start:end]
+            # un po' di contesto oltre i tagli, così le parole al confine restano intere
+            low, high = max(0, start - pad), min(len(mono), end + pad)
+            piece = mono[low:high]
             if not len(piece) or np.abs(piece).max() < 2e-3:
                 continue  # silenzio: resta silenzio
             src, out_dir = Path(tmp) / f"src{number}.wav", Path(tmp) / f"out{number}"
@@ -116,14 +119,16 @@ def convert(inference, source, reference, output, steps, shift, auto, cuda):
                 import librosa
                 converted = librosa.resample(converted, orig_sr=out_sr, target_sr=sr)
             # stessa durata del pezzo originale: resta a tempo sul beat
-            length = min(len(converted), end - start)
-            fade = min(int(sr * 0.008), length // 2)
-            chunk = converted[:length].copy()
-            if fade:
-                ramp = np.linspace(0, 1, fade, dtype=np.float32)
-                chunk[:fade] *= ramp
-                chunk[-fade:] *= ramp[::-1]
-            result[start : start + length] = chunk
+            chunk = np.zeros(high - low, np.float32)
+            chunk[: len(converted)] = converted[: high - low]
+            # dissolvenza incrociata di 40 ms sul taglio (le due rampe sommano a 1)
+            position = np.arange(low, high)
+            weight = np.ones(high - low, np.float32)
+            if start > 0:
+                weight *= np.clip((position - (start - half)) / (2 * half), 0, 1)
+            if end < len(mono):
+                weight *= np.clip(((end + half) - position) / (2 * half), 0, 1)
+            result[low:high] += chunk * weight
     inference.load_models = load
     au.write(output, result[:, None], sr)
 
