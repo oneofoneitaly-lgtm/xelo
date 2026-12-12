@@ -42,7 +42,7 @@ def torch_variant(gpu):
 def stamp(variant):
     h = hashlib.sha256(variant.encode() + SEEDVC_COMMIT.encode() + " ".join(TORCH).encode())
     for name in ("requirements-studio.txt", "requirements-voce.txt"):
-        h.update((BUNDLE / "app" / name).read_bytes())
+        h.update((BUNDLE / "app" / name).read_bytes())  # cambia requisiti = reinstalla
     return h.hexdigest()
 
 

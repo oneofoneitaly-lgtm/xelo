@@ -16,6 +16,9 @@ Con una scheda NVIDIA è molto più veloce; senza funziona lo stesso, ma la voce
 - **La mia voce**: registra la tua voce una volta, trascina un cantato → esce con la tua voce,
   con lo stesso flow, ritmo e intonazione, anche già rimesso sul beat.
 
+- **Mix**: autotune (tonalità automatica), EQ, de-esser, compressore, delay, riverbero, air e master;
+  voce + beat → `Mix finale.wav`.
+
 I risultati finiscono in `Musica\Xelo`. Trasforma solo voci e brani che hai il permesso di usare.
 
 ## Motori usati

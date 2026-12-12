@@ -15,10 +15,11 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox, QFileDialog,
                                QFrame, QHBoxLayout, QLabel, QMainWindow, QMessageBox,
-                               QProgressBar, QPushButton, QScrollArea, QStackedWidget,
+                               QProgressBar, QPushButton, QScrollArea, QSlider, QStackedWidget,
                                QVBoxLayout, QWidget)
 
 import audio_utils as au
+import fx
 import paths
 
 AUDIO_EXT = (".wav", ".mp3", ".flac", ".m4a", ".ogg", ".opus", ".aac", ".aiff",
@@ -26,6 +27,10 @@ AUDIO_EXT = (".wav", ".mp3", ".flac", ".m4a", ".ogg", ".opus", ".aac", ".aiff",
 FILTER = "Audio e video (" + " ".join("*" + e for e in AUDIO_EXT) + ")"
 
 STYLE = """
+QSlider { background: transparent; }
+QSlider::groove:horizontal { height: 4px; background: #333; border-radius: 2px; }
+QSlider::sub-page:horizontal { background: #fff; border-radius: 2px; }
+QSlider::handle:horizontal { background: #fff; width: 14px; margin: -6px 0; border-radius: 7px; }
 * { font-family: 'Segoe UI Variable', 'Segoe UI', 'Inter', sans-serif; font-size: 14px; color: #f4f4f4; }
 QMainWindow, #root, QStackedWidget, QScrollArea, #page { background: #0a0a0a; border: none; }
 #side { background: #000; border-right: 1px solid #1f1f1f; }
@@ -87,7 +92,7 @@ def check(text, on=True):
 class DropZone(QFrame):
     changed = Signal()
 
-    def __init__(self):
+    def __init__(self, title="Trascina qui la canzone o l'audio"):
         super().__init__(objectName="drop")
         self.path = None
         self.setAcceptDrops(True)
@@ -95,7 +100,7 @@ class DropZone(QFrame):
         self.setMinimumHeight(130)
         box = QVBoxLayout(self)
         box.setAlignment(Qt.AlignCenter)
-        self.name = label("Trascina qui la canzone o l'audio", wrap=True)
+        self.name = label(title, wrap=True)
         self.name.setAlignment(Qt.AlignCenter)
         self.name.setStyleSheet("font-size:16px;font-weight:600;background:transparent")
         hint = label("oppure clicca per sceglierlo  ·  WAV, MP3, M4A, FLAC, MP4, MOV", "muted")
@@ -169,6 +174,9 @@ class Page(QWidget):
         pass
 
     def options(self):
+        return {}
+
+    def extra(self):
         return {}
 
     def ready(self):
@@ -320,6 +328,71 @@ class VoicePage(Page, CleanOptions):
         self.save_profile(data, sr)
 
 
+class MixPage(Page):
+    def __init__(self, app):
+        super().__init__(app, "mix", "Mix della voce",
+                         "Autotune, EQ, compressore, delay, riverbero e master.", "FAI IL MIX")
+
+    def build(self):
+        self.beat = DropZone("Trascina qui il beat (facoltativo)")
+        self.beat.changed.connect(self.app.refresh)
+        self.box.addWidget(self.beat)
+        self.has_beat = check("Il primo file è la canzone intera (separo io voce e beat)", False)
+        self.box.addWidget(label("Voce e beat separati devono partire dallo stesso punto.", "muted"))
+
+        self.preset = QComboBox()
+        self.preset.addItems(list(fx.PRESETS))
+        self.key = QComboBox()
+        self.key.addItem("Automatica", "auto")
+        for mode, text in (("min", "minore"), ("maj", "maggiore")):
+            for i, note in enumerate(fx.NOTES):
+                self.key.addItem(f"{note} {text}", f"{i}:{mode}")
+        rows = [self.has_beat]
+        for text, combo in (("Stile", self.preset), ("Tonalità", self.key)):
+            r = QHBoxLayout()
+            r.addWidget(label(text, wrap=False))
+            r.addStretch()
+            r.addWidget(combo)
+            rows.append(r)
+        self.sliders = {}
+        for key, text, low, high, unit in (("autotune", "Autotune", 0, 100, "%"),
+                                           ("reverb", "Riverbero", 0, 100, "%"),
+                                           ("delay", "Delay", 0, 100, "%"),
+                                           ("air", "Air (aria)", 0, 100, "%"),
+                                           ("voice_db", "Volume voce", -6, 6, " dB")):
+            slider = QSlider(Qt.Horizontal)
+            slider.setRange(low, high)
+            value = label("", wrap=False)
+            value.setFixedWidth(52)
+            slider.valueChanged.connect(lambda v, w=value, u=unit: w.setText(f"{v}{u}"))
+            value.setText(f"0{unit}")
+            r = QHBoxLayout()
+            name = label(text, wrap=False)
+            name.setFixedWidth(110)
+            r.addWidget(name)
+            r.addWidget(slider, 1)
+            r.addWidget(value)
+            rows.append(r)
+            self.sliders[key] = slider
+        self.box.addWidget(card(*rows))
+        self.preset.currentTextChanged.connect(self.apply_preset)
+        self.apply_preset(self.preset.currentText())
+
+    def apply_preset(self, name):
+        amount, self.speed, reverb, delay, air = fx.PRESETS[name]
+        for key, value in (("autotune", amount), ("reverb", reverb), ("delay", delay),
+                           ("air", air)):
+            self.sliders[key].setValue(value)
+
+    def extra(self):
+        return {"beat": self.beat.path} if not self.has_beat.isChecked() else {}
+
+    def options(self):
+        return {"has_beat": self.has_beat.isChecked(), "key": self.key.currentData(),
+                "speed": self.speed,
+                **{k: s.value() for k, s in self.sliders.items()}}
+
+
 class Main(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -347,9 +420,9 @@ class Main(QMainWindow):
         sbox.addWidget(label("audio studio · 100% sul tuo PC", "muted"))
         sbox.addSpacing(26)
         self.stack = QStackedWidget()
-        self.pages = [SplitPage(self), CleanPage(self), VoicePage(self)]
+        self.pages = [SplitPage(self), CleanPage(self), VoicePage(self), MixPage(self)]
         group = QButtonGroup(self)
-        for i, (text, page) in enumerate(zip(("Separa", "Pulisci", "La mia voce"), self.pages)):
+        for i, (text, page) in enumerate(zip(("Separa", "Pulisci", "La mia voce", "Mix"), self.pages)):
             button = QPushButton(text, objectName="nav")
             button.setCheckable(True)
             button.setChecked(i == 0)
@@ -437,7 +510,7 @@ class Main(QMainWindow):
             return
         self.clear_results()
         job = {"mode": page.mode, "input": page.drop.path, "output_dir": self.output_dir(),
-               "options": page.options()}
+               "options": page.options(), **page.extra()}
         fd, self.job_file = tempfile.mkstemp(suffix=".json")
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(job, f)

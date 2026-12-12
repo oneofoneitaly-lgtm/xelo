@@ -3,3 +3,5 @@ sounddevice==0.5.1
 soundfile
 scipy
 imageio-ffmpeg==0.6.0
+praat-parselmouth==0.4.6
+pedalboard==0.9.17

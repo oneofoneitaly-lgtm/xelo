@@ -97,6 +97,33 @@ class Engine:
         au.write(out, data, sr)
         return out
 
+    def mix(self, voice, beat_file, opts):
+        """Ritorna i file del mix: voce con effetti e, se c'è il beat, il brano finito."""
+        import fx
+        data, sr = au.read(voice)
+        beat = au.read(beat_file)[0] if beat_file else None
+        key = opts.get("key", "auto")
+        if key == "auto":
+            emit("step", text="Trovo la tonalità")
+            root, mode = fx.detect_key(beat if beat is not None else data, sr)
+        else:
+            root, mode = int(key.split(":")[0]), key.split(":")[1]
+        name = f"{fx.NOTES[root]} {'maggiore' if mode == 'maj' else 'minore'}"
+        emit("step", text=f"Autotune ed effetti ({name})")
+        bpm = fx.detect_bpm(beat, sr) if beat is not None else 120.0
+        processed = fx.process_voice(data, sr, root, mode, opts.get("autotune", 75),
+                                     opts.get("speed", 60), opts.get("reverb", 30),
+                                     opts.get("delay", 15), bpm, opts.get("air", 40))
+        out = self.work / "voice_fx.wav"
+        au.write(out, processed * (0.89 / max(float(abs(processed).max()), 1e-6)), sr)
+        results = {"Voce mixata": out}
+        if beat is not None:
+            emit("step", text="Unisco voce e beat")
+            final = self.work / "final.wav"
+            au.write(final, fx.master(processed, beat, sr, opts.get("voice_db", 0)), sr)
+            results["Mix finale"] = final
+        return results
+
     def convert(self, voice, profile, opts):
         emit("step", text="Trasformo nella tua voce (stesso flow e intonazione)")
         out = self.work / "converted.wav"
@@ -123,7 +150,7 @@ def run(job):
     source = Path(job["input"])
     if not source.is_file():
         raise RuntimeError(f"File non trovato: {source}")
-    mode = job["mode"]  # split | clean | voice
+    mode = job["mode"]  # split | clean | voice | mix
     opts = job.get("options", {})
     profile = paths.profile()
     if mode == "voice" and not profile.is_file():
@@ -160,6 +187,14 @@ def run(job):
                 au.write(mixed, au.mix(v, b, sr, original), sr)
                 results["Canzone con la tua voce"] = mixed
                 results["Beat"] = beat
+        elif mode == "mix":
+            beat_wav = None
+            if job.get("beat"):
+                beat_wav = Path(tmp) / "beat_in.wav"
+                to_wav(job["beat"], beat_wav)
+            elif beat:  # canzone intera: usa il beat appena separato
+                beat_wav = beat
+            results = engine.mix(voice, beat_wav, opts)
         else:
             raise RuntimeError(f"Modalità sconosciuta: {mode}")
 
