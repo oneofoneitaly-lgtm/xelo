@@ -148,15 +148,24 @@ class Engine:
     def convert(self, voice, profile, opts):
         emit("step", text=tr("Turning it into your voice (same flow and melody)"))
         out = self.work / "converted.wav"
+        clear = opts.get("clear_words", True)
+        takes = 3 if clear else 1
         cmd = [str(paths.python("voce")), str(Path(__file__).parent / "voice.py"),
                "--source", str(voice), "--reference", str(profile), "--output", str(out),
                "--pitch", str(opts.get("pitch", "0")),
-               "--steps", str(int(opts.get("steps", 30)))]
+               "--steps", str(int(opts.get("steps", 30))), "--takes", str(takes)]
         if opts.get("use_model", True) and paths.model().is_file():
             print("Uso il modello allenato sulla tua voce", flush=True)
             cmd += ["--model", str(paths.model()), "--model-config", str(paths.model_config())]
         if run_voice(cmd) != 0:
             raise RuntimeError(tr("Voice conversion failed (details in the log)."))
+        if clear:
+            emit("step", text=tr("Making every word clear"))
+            import clarity
+            files = [out if not i else out.with_name(f"{out.stem}_{i + 1}.wav")
+                     for i in range(takes)]
+            out = clarity.improve(voice, files, self.work / "converted_words.wav",
+                                  opts.get("lyrics", ""))
         return out
 
 

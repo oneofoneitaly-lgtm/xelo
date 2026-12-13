@@ -75,3 +75,25 @@ def test_training_clips(tmp_path):
     assert 9 < seconds < 11.5 and len(clips) >= 2
     assert all(au.seconds(c) <= 6.5 for c in clips)
     assert not len(au.trim_silence(silence, au.SR))
+
+
+def test_clear_words():
+    """Le consonanti tornano, le parti deboli risalgono, l'unione tiene il tentativo scelto."""
+    import clarity
+    sr = au.SR
+    t = np.linspace(0, 1, sr, endpoint=False, dtype="float32")
+    vowel = 0.3 * np.sin(2 * np.pi * 220 * t)
+    hiss = np.random.default_rng(0).normal(0, 0.08, sr // 5).astype("float32")
+    source = np.concatenate([vowel, hiss, vowel])
+    # il "convertito" ha perso la consonante e ha la seconda vocale molto più debole
+    bad = np.concatenate([vowel, hiss * 0.05, vowel * 0.3])
+    out = clarity.restore(bad, source, sr)
+    mid, last = slice(sr + 2000, sr + sr // 5 - 2000), slice(len(out) - sr // 2, len(out) - 2000)
+    assert np.std(out[mid]) > 4 * np.std(bad[mid])
+    assert np.std(out[last]) > 1.8 * np.std(bad[last])
+    takes = [np.full(sr * 2, 0.1, "float32"), np.full(sr * 2, 0.5, "float32")]
+    joined = clarity.comp(takes, [(0.0, 0.9), (1.1, 2.0)], [0, 1], sr)
+    assert abs(joined[sr // 2] - 0.1) < 1e-3 and abs(joined[-sr // 2] - 0.5) < 1e-3
+    assert joined.max() < 0.51 and joined.min() > 0.09
+    assert clarity.phrases([(0, .3), (.35, .6), (1.5, 1.8)], ["ci", "ao", "tu"]) == [
+        (0, .6, "ciao"), (1.5, 1.8, "tu")]

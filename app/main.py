@@ -150,8 +150,14 @@ class VoicePage(Page, CleanOptions):
             self.quality.addItem(tr(text), value)
         self.quality.setCurrentIndex(
             max(0, self.quality.findData(int(self.app.settings.value("steps", 30)))))
-        self.box.addWidget(card(row(tr("Key"), self.pitch), row(tr("Quality"), self.quality),
-                                title=tr("Voice")))
+        self.clear_words = check("", bool(setting(self.app.settings, "clear_words")))
+        self.clear_words.toggled.connect(
+            lambda on: self.app.settings.setValue("clear_words", int(on)))
+        self.box.addWidget(card(
+            row(tr("Key"), self.pitch), row(tr("Quality"), self.quality),
+            row(tr("Clearer words"), self.clear_words,
+                hint=tr("Three attempts for every phrase, keeping the clearest. Slower.")),
+            title=tr("Voice")))
         self.lyrics = QPlainTextEdit()
         self.lyrics.setPlaceholderText(tr("Paste the words here, one line per verse (optional)"))
         self.lyrics.setFixedHeight(120)
@@ -238,6 +244,7 @@ class VoicePage(Page, CleanOptions):
 
     def options(self):
         return {**self.clean_values(), "use_model": self.use_model.isChecked(),
+                "clear_words": self.clear_words.isChecked(),
                 "pitch": self.pitch.currentData(),
                 "steps": self.quality.currentData(),
                 "lyrics": self.lyrics.toPlainText()}
@@ -440,7 +447,8 @@ class GuidePage(Page):
                 "already_me": self.already_me.isChecked(), "lyrics": self.lyrics.toPlainText(),
                 "echo": True, "noise": True, "pitch": "0",
                 "steps": int(self.app.settings.value("steps", 30)), "key": "auto",
-                "use_model": bool(setting(self.app.settings, "use_model"))}
+                "use_model": bool(setting(self.app.settings, "use_model")),
+                "clear_words": bool(setting(self.app.settings, "clear_words"))}
 
 
 class Main(QMainWindow):

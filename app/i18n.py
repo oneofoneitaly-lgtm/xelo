@@ -214,6 +214,9 @@ STRINGS = {
     '✓ Voice trained': ('✓ Voce allenata', '✓ Voz entrenada', '✓ Voix entraînée', '✓ Stimme trainiert'),
     'Training can take from a few minutes (NVIDIA card) to hours (processor only). Leave the PC on and plugged in. Start now?': ("L'allenamento può durare da alcuni minuti (scheda NVIDIA) a ore (solo processore). Lascia il PC acceso e in carica. Inizio?", 'Puede tardar de minutos (tarjeta NVIDIA) a horas (solo procesador). Deja el PC encendido y enchufado. ¿Empiezo?', 'Cela peut durer de quelques minutes (carte NVIDIA) à des heures (processeur seul). Laissez le PC allumé et branché. Commencer ?', 'Dauert Minuten (NVIDIA) bis Stunden (nur Prozessor). PC an und am Strom lassen. Starten?'),
     'Delete your saved voice, recordings and trained model?': ('Eliminare voce salvata, registrazioni e modello allenato?', '¿Eliminar voz guardada, grabaciones y modelo entrenado?', 'Supprimer la voix, les enregistrements et le modèle entraîné ?', 'Stimme, Aufnahmen und Modell löschen?'),
+    'Making every word clear': ('Rendo chiara ogni parola', 'Aclarando cada palabra', 'Je rends chaque mot clair', 'Mache jedes Wort deutlich'),
+    'Clearer words': ('Parole più chiare', 'Palabras más claras', 'Mots plus clairs', 'Deutlichere Wörter'),
+    'Three attempts for every phrase, keeping the clearest. Slower.': ('Tre tentativi per ogni frase, tiene il più chiaro. Più lento.', 'Tres intentos por frase y se queda el más claro. Más lento.', 'Trois essais par phrase, le plus clair est gardé. Plus lent.', 'Drei Versuche pro Phrase, der klarste bleibt. Langsamer.'),
 }
 
 

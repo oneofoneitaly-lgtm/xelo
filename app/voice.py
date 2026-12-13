@@ -50,6 +50,7 @@ def main():
     parser.add_argument("--output")
     parser.add_argument("--pitch", default="0", help="auto | parlato | semitoni")
     parser.add_argument("--steps", type=int, default=30)
+    parser.add_argument("--takes", type=int, default=1, help="tentativi per ogni pezzo")
     parser.add_argument("--prefetch", action="store_true")
     parser.add_argument("--model", help="modello allenato sulla voce dell'utente")
     parser.add_argument("--model-config")
@@ -76,7 +77,7 @@ def main():
     else:
         shift = int(a.pitch)
 
-    convert(inference, source, reference, output, a.steps, shift, auto, cuda, model, config)
+    convert(inference, source, reference, output, a.steps, shift, auto, cuda, model, config, a.takes)
 
 
 # Seed-VC lavora su finestre di 30 s che comprendono anche il campione della voce:
@@ -85,13 +86,18 @@ REFERENCE_SECONDS = 12
 PART_SECONDS = 16
 
 
+def take_path(output, take):
+    path = Path(output)
+    return path if not take else path.with_name(f"{path.stem}_{take + 1}{path.suffix}")
+
+
 def convert(inference, source, reference, output, steps, shift, auto, cuda,
-            model=None, config=None):
+            model=None, config=None, takes=1):
     import numpy as np
     data, sr = au.read(source)
     mono = data.mean(axis=1)
     ref_data, ref_sr = au.read(reference)
-    result = np.zeros(len(mono), np.float32)
+    results = [np.zeros(len(mono), np.float32) for _ in range(takes)]
     parts = au.split_at_pauses(mono, sr, PART_SECONDS)
     load, cache = inference.load_models, []
 
@@ -106,36 +112,39 @@ def convert(inference, source, reference, output, steps, shift, auto, cuda,
         au.write(ref, ref_data[: ref_sr * REFERENCE_SECONDS], ref_sr)
         pad, half = int(sr * 0.3), int(sr * 0.02)
         for number, (start, end) in enumerate(parts):
-            print(f"{int(100 * number / len(parts))}%|", flush=True)
             # un po' di contesto oltre i tagli, così le parole al confine restano intere
             low, high = max(0, start - pad), min(len(mono), end + pad)
             piece = mono[low:high]
             if not len(piece) or np.abs(piece).max() < 2e-3:
                 continue  # silenzio: resta silenzio
-            src, out_dir = Path(tmp) / f"src{number}.wav", Path(tmp) / f"out{number}"
+            src = Path(tmp) / f"src{number}.wav"
             au.write(src, piece[:, None], sr)
-            inference.main(vc_args(source=str(src), target=str(ref), output=str(out_dir),
-                                   diffusion_steps=steps, semi_tone_shift=shift,
-                                   auto_f0_adjust=auto, fp16=cuda,
-                                   checkpoint=model, config=config))
-            converted, out_sr = au.read(next(out_dir.glob("*.wav")))
-            converted = converted.mean(axis=1)
-            if out_sr != sr:
-                import librosa
-                converted = librosa.resample(converted, orig_sr=out_sr, target_sr=sr)
-            # stessa durata del pezzo originale: resta a tempo sul beat
-            chunk = np.zeros(high - low, np.float32)
-            chunk[: len(converted)] = converted[: high - low]
-            # dissolvenza incrociata di 40 ms sul taglio (le due rampe sommano a 1)
             position = np.arange(low, high)
             weight = np.ones(high - low, np.float32)
+            # dissolvenza incrociata di 40 ms sul taglio (le due rampe sommano a 1)
             if start > 0:
                 weight *= np.clip((position - (start - half)) / (2 * half), 0, 1)
             if end < len(mono):
                 weight *= np.clip(((end + half) - position) / (2 * half), 0, 1)
-            result[low:high] += chunk * weight
+            for take, result in enumerate(results):
+                print(f"{int(100 * (number * takes + take) / (len(parts) * takes))}%|", flush=True)
+                out_dir = Path(tmp) / f"out{number}_{take}"
+                inference.main(vc_args(source=str(src), target=str(ref), output=str(out_dir),
+                                       diffusion_steps=steps, semi_tone_shift=shift,
+                                       auto_f0_adjust=auto, fp16=cuda,
+                                       checkpoint=model, config=config))
+                converted, out_sr = au.read(next(out_dir.glob("*.wav")))
+                converted = converted.mean(axis=1)
+                if out_sr != sr:
+                    import librosa
+                    converted = librosa.resample(converted, orig_sr=out_sr, target_sr=sr)
+                # stessa durata del pezzo originale: resta a tempo sul beat
+                chunk = np.zeros(high - low, np.float32)
+                chunk[: len(converted)] = converted[: high - low]
+                result[low:high] += chunk * weight
     inference.load_models = load
-    au.write(output, result[:, None], sr)
+    for take, result in enumerate(results):
+        au.write(take_path(output, take), result[:, None], sr)
 
 
 if __name__ == "__main__":
