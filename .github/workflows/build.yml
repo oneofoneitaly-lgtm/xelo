@@ -97,6 +97,9 @@ jobs:
           & $py C:\xelo\app\worker.py --job job.json | Tee-Object voce.log
           if ($LASTEXITCODE -ne 0) { exit 1 }
           if (-not (Select-String -Path voce.log -Pattern "modello allenato" -Quiet)) { exit 1 }
+          # senza testo le lettere si ricavano dall'originale: il punteggio non può essere zero
+          if (-not (Select-String -Path voce.log -Pattern "Chiarezza: primo" -Quiet)) { exit 1 }
+          if (Select-String -Path voce.log -Pattern "scelta 0\.000|nessuna lettera" -Quiet) { exit 1 }
       - name: Prova interfaccia e primo avvio
         shell: pwsh
         run: |

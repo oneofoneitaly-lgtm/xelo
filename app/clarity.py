@@ -85,8 +85,9 @@ class Listener:
         from torchaudio.pipelines import MMS_FA
         self.torch, self.bundle = torch, MMS_FA
         self.device = "cuda" if torch.cuda.is_available() else "cpu"
-        self.model = MMS_FA.get_model().to(self.device)
-        self.letters = MMS_FA.get_dict()
+        # senza il jolly "*": vale sempre probabilità 1 e nasconderebbe tutte le lettere
+        self.model = MMS_FA.get_model(with_star=False).to(self.device)
+        self.letters = MMS_FA.get_dict(star=None)
 
     def hear(self, mono, sr):
         """Probabilità delle lettere nel tempo, e durata in secondi di ogni passo."""
@@ -95,7 +96,7 @@ class Listener:
         with self.torch.inference_mode():
             parts = [self.model(chunk.to(self.device))[0][0].cpu()
                      for chunk in wave.split(16000 * 30, dim=1) if chunk.shape[1] >= 1600]
-        emission = self.torch.log_softmax(self.torch.cat(parts), dim=-1)
+        emission = self.torch.cat(parts)  # già in logaritmo delle probabilità
         return emission, wave.shape[1] / 16000 / emission.shape[0]
 
     def score(self, heard, start, end, tokens):
@@ -113,8 +114,7 @@ class Listener:
         """Senza testo: le lettere che si sentono nell'originale."""
         emission, step = heard
         best = emission[int(start / step): int(end / step) + 1].argmax(dim=-1).tolist()
-        skip = {0, self.letters.get("*", -1)}
-        return [t for i, t in enumerate(best) if t not in skip and (not i or best[i - 1] != t)]
+        return [t for i, t in enumerate(best) if t != 0 and (not i or best[i - 1] != t)]
 
 
 def phrases(spans, words, longest=1.6):
@@ -155,6 +155,9 @@ def improve(source_path, take_paths, output, text=""):
             choices = table.argmax(axis=0)
             print(f"Chiarezza: primo tentativo {table[0].mean():.3f}, "
                   f"scelta {table.max(axis=0).mean():.3f} ({len(parts)} frasi)", flush=True)
+            if not table.max() > 0:
+                print("Chiarezza: nessuna lettera riconosciuta, resta il primo tentativo",
+                      flush=True)
             result = comp(takes, [(a, b) for a, b, _ in parts], choices, sr)
         else:
             result = takes[0]
