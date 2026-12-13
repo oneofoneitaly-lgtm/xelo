@@ -165,8 +165,26 @@ class Engine:
             files = [out if not i else out.with_name(f"{out.stem}_{i + 1}.wav")
                      for i in range(takes)]
             out = clarity.improve(voice, files, self.work / "converted_words.wav",
-                                  opts.get("lyrics", ""))
+                                  opts.get("lyrics", ""), semitones(opts),
+                                  float(opts.get("word_help", 60)) / 100)
         return out
+
+
+def semitones(opts):
+    pitch = str(opts.get("pitch", "0"))
+    return int(pitch) if pitch.lstrip("-").isdigit() else 0
+
+
+def follow_key(beat, out, shift):
+    """Sposta il beat nella stessa nota della voce (le ottave intere non servono)."""
+    steps = (shift + 6) % 12 - 6
+    if not steps:
+        return beat
+    from pedalboard import Pedalboard, PitchShift
+    data, sr = au.read(beat)
+    moved = Pedalboard([PitchShift(semitones=float(steps))])(data.T, sr).T
+    au.write(out, moved, sr)
+    return out
 
 
 def export(src, folder, label, fmt):
@@ -199,6 +217,8 @@ def train(job):
            "--data", str(paths.recordings()), "--lang", job.get("lang", "en"),
            "--steps", str(int(opts.get("steps", 0))),
            "--min-seconds", str(opts.get("min_seconds", 60))]
+    if opts.get("strong"):
+        cmd.append("--strong")
     code = run_voice(cmd)
     if code == 3:
         raise RuntimeError(tr("Add more recordings: I need at least 1 minute of voice."))
@@ -253,6 +273,8 @@ def run(job):
             results[tr("Your voice")] = converted
             if beat:
                 emit("step", text=tr("Putting your voice back on the beat"))
+                if opts.get("beat_follow", True):
+                    beat = follow_key(beat, Path(tmp) / "beat_key.wav", semitones(opts))
                 v, sr = au.read(converted)
                 b, _ = au.read(beat)
                 original, _ = au.read(prepared)

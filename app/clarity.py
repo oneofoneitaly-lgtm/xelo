@@ -1,8 +1,8 @@
 """Parole chiare dopo la conversione.
 
 1. Di ogni frase si fanno più tentativi e si tiene quello che si capisce meglio.
-2. Le consonanti senza voce (s, t, f, c...) e le parole rimaste troppo deboli si
-   recuperano dalla voce originale: non cambiano il timbro, ma fanno capire il testo.
+2. Le consonanti (all'inizio e in mezzo alle parole), le parole corte e quelle rimaste
+   deboli si recuperano dalla voce originale, portata alla stessa tonalità.
 """
 import numpy as np
 from scipy.signal import butter, sosfiltfilt
@@ -27,8 +27,34 @@ def _curve(values, length, sr):
                      values).astype(np.float32)
 
 
-def restore(converted, source, sr):
-    """converted e source: mono, stessa durata e stesso tempo."""
+def consonants(want, singing, words):
+    """Dove stanno le consonanti (un valore 0/1 ogni 20 ms)."""
+    marks = np.zeros(len(want), np.float32)
+
+    def mark(first, last):
+        marks[max(0, first): max(0, last)] = 1.0
+
+    for start, end in words:
+        first = int(start / FRAME)
+        if end - start <= 0.22:  # "di", "ho", "a"...: tutta la parola
+            mark(first - 1, int(end / FRAME) + 2)
+        else:  # attacco: d, m, n, v, p...
+            mark(first - 2, first + 5)
+    for i in range(3, len(want) - 3):
+        # calo breve dentro il suono: r, d, l, n, m in mezzo alla parola
+        if singing[i] and want[i] < 0.75 * want[i - 3:i].max() \
+                and want[i] < 0.75 * want[i + 1:i + 4].max():
+            mark(i - 1, i + 2)
+        # ripartenza dopo una pausa: inizio di parola anche senza il testo
+        elif singing[i] and want[i - 3:i].mean() < 0.4 * want[i]:
+            mark(i - 2, i + 5)
+    return marks
+
+
+def restore(converted, source, sr, words=(), amount=0.6):
+    """converted e source: mono, stessa durata e stesso tempo.
+
+    amount (0..1): quanto della voce originale usare sulle consonanti."""
     n = min(len(converted), len(source))
     out, src = converted[:n].astype(np.float32), source[:n].astype(np.float32)
     if n < sr // 5:
@@ -53,10 +79,22 @@ def restore(converted, source, sr):
     consonant = np.where(singing, np.clip((share - 0.45) / 0.3, 0, 1), 0.0)
     mask = _curve(consonant * 0.85, n, sr)
     out = out + mask * (high_src * min(ratio, 2.0) - high_out)
+    if amount > 0:
+        blend = _curve(consonants(want, singing, words) * amount, n, sr)
+        out = out * (1 - blend) + src * blend * float(np.clip(ratio, 0.5, 2.0))
     peak = float(np.abs(out).max())
     if peak > 0.98:
         out *= 0.98 / peak
     return out
+
+
+def shifted(mono, sr, semitones):
+    """La voce originale alla stessa tonalità di quella convertita."""
+    if not semitones:
+        return mono
+    from pedalboard import Pedalboard, PitchShift
+    out = Pedalboard([PitchShift(semitones=float(semitones))])(mono[None].astype(np.float32), sr)
+    return out[0][: len(mono)]
 
 
 def comp(takes, segments, choices, sr):
@@ -128,27 +166,31 @@ def phrases(spans, words, longest=1.6):
     return out
 
 
-def segments(listener, heard, source, sr, path, text):
-    if text.strip():
-        import lyrics
-        found = [w for line in lyrics.words(text) for w in line]
-        parts = phrases(lyrics.align(str(path), text), found)
+def segments(listener, heard, source, sr, spans, words):
+    if spans:
+        parts = phrases(spans, words)
         return [(a, b, [listener.letters[c] for c in word if c in listener.letters])
                 for a, b, word in parts]
     cuts = au.split_at_pauses(source, sr, 1.6)
     return [(a / sr, b / sr, listener.decode(heard, a / sr, b / sr)) for a, b in cuts]
 
 
-def improve(source_path, take_paths, output, text=""):
+def improve(source_path, take_paths, output, text="", semitones=0, amount=0.6):
     data, sr = au.read(source_path)
     source = data.mean(axis=1)
     takes = []
     for path in take_paths:
         take, rate = au.read(path)
         takes.append(take.mean(axis=1))
+    spans, words = [], []
+    if text.strip():
+        import lyrics
+        words = [w for line in lyrics.words(text) for w in line]
+        spans = lyrics.align(str(source_path), text)
+    result = takes[0]
     if len(takes) > 1:
         listener = Listener()
-        parts = segments(listener, listener.hear(source, sr), source, sr, source_path, text)
+        parts = segments(listener, listener.hear(source, sr), source, sr, spans, words)
         if parts:
             table = np.array([[listener.score(heard, a, b, tokens) for a, b, tokens in parts]
                               for heard in (listener.hear(t, sr) for t in takes)])
@@ -159,10 +201,6 @@ def improve(source_path, take_paths, output, text=""):
                 print("Chiarezza: nessuna lettera riconosciuta, resta il primo tentativo",
                       flush=True)
             result = comp(takes, [(a, b) for a, b, _ in parts], choices, sr)
-        else:
-            result = takes[0]
-    else:
-        result = takes[0]
-    result = restore(result, source, sr)
+    result = restore(result, shifted(source, sr, semitones), sr, spans, amount)
     au.write(output, result[:, None], sr)
     return output

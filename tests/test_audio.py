@@ -97,3 +97,23 @@ def test_clear_words():
     assert joined.max() < 0.51 and joined.min() > 0.09
     assert clarity.phrases([(0, .3), (.35, .6), (1.5, 1.8)], ["ci", "ao", "tu"]) == [
         (0, .6, "ciao"), (1.5, 1.8, "tu")]
+
+
+def test_consonants_and_key():
+    """r in mezzo alla parola e parole corte tornano dall'originale; beat intonato."""
+    import clarity
+    import worker
+    sr = au.SR
+    t = np.linspace(0, 2, 2 * sr, endpoint=False, dtype="float32")
+    converted = 0.3 * np.sin(2 * np.pi * 220 * t)
+    source = converted.copy()
+    tap = slice(sr, sr + int(sr * 0.04))
+    source[tap] *= 0.2  # la "r" battuta: un calo breve
+    helped = clarity.restore(converted, source, sr, amount=1.0)
+    plain = clarity.restore(converted, source, sr, amount=0.0)
+    middle = slice(sr + 300, sr + int(sr * 0.04) - 300)
+    assert np.std(helped[middle]) < 0.5 * np.std(plain[middle])
+    marks = clarity.consonants(np.ones(100), np.ones(100, bool), [(0.4, 0.55), (1.0, 1.8)])
+    assert marks[20:28].all() and marks[48:55].all() and not marks[70:85].any()
+    assert worker.semitones({"pitch": "-7"}) == -7 and worker.semitones({"pitch": "parlato"}) == 0
+    assert worker.follow_key("beat.wav", "out.wav", -24) == "beat.wav"

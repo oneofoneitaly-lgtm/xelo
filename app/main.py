@@ -27,7 +27,7 @@ from guide import Recorder
 from i18n import language, note, set_language, tr
 from onboarding import Onboarding, detected_language
 from settings_page import SettingsPage, microphone_index, setting
-from ui import DropZone, audio_filter, button, card, header, label, row, separator
+from ui import DropZone, Segmented, audio_filter, button, card, header, label, row, separator
 from widgets import Logo, Switch, logo_pixmap, nav_icon, reveal
 
 def default_output():
@@ -139,11 +139,23 @@ class VoicePage(Page, CleanOptions):
         self.box.insertWidget(1, card(self.profile_state, tip, buttons))
         self.box.insertWidget(2, self.training_card())
 
-        self.pitch = QComboBox()
-        for text, value in (("Same as original (recommended)", "0"),
-                            ("Natural speech (no beat)", "parlato"),
-                            ("One octave up", "12"), ("One octave down", "-12")):
-            self.pitch.addItem(tr(text), value)
+        self.pitch, self.pitch_text = QSlider(Qt.Horizontal), label("", "muted", wrap=False)
+        self.pitch.setRange(-24, 12)
+        self.pitch.setPageStep(12)
+        self.pitch.setFixedWidth(220)
+        self.pitch.valueChanged.connect(self.show_pitch)
+        self.pitch.setValue(setting(self.app.settings, "pitch"))
+        self.show_pitch(self.pitch.value())
+        self.spoken = check("", False)
+        self.word_help = QSlider(Qt.Horizontal)
+        self.word_help.setRange(0, 100)
+        self.word_help.setFixedWidth(220)
+        help_text = label("", "muted", wrap=False)
+        help_text.setFixedWidth(46)
+        self.word_help.valueChanged.connect(lambda v: (
+            help_text.setText(f"{v}%"), self.app.settings.setValue("word_help", v)))
+        self.word_help.setValue(setting(self.app.settings, "word_help"))
+        help_text.setText(f"{self.word_help.value()}%")
         self.quality = QComboBox()
         for text, value in (("High (recommended)", 30), ("Maximum (slower)", 50),
                             ("Fast", 10)):
@@ -154,9 +166,14 @@ class VoicePage(Page, CleanOptions):
         self.clear_words.toggled.connect(
             lambda on: self.app.settings.setValue("clear_words", int(on)))
         self.box.addWidget(card(
-            row(tr("Key"), self.pitch), row(tr("Quality"), self.quality),
+            row(tr("Key"), self.pitch_text, self.pitch,
+                hint=tr("Lower or higher, one semitone at a time. 12 = one octave.")),
+            row(tr("Spoken voice (no beat)"), self.spoken),
+            row(tr("Quality"), self.quality),
             row(tr("Clearer words"), self.clear_words,
                 hint=tr("Three attempts for every phrase, keeping the clearest. Slower.")),
+            row(tr("Consonant help"), help_text, self.word_help,
+                hint=tr("Higher: clearer words. Lower: more your voice.")),
             title=tr("Voice")))
         self.lyrics = QPlainTextEdit()
         self.lyrics.setPlaceholderText(tr("Paste the words here, one line per verse (optional)"))
@@ -169,6 +186,16 @@ class VoicePage(Page, CleanOptions):
         self.noise.setChecked(False)
         self.polish.setChecked(False)
         self.update_profile()
+
+    def show_pitch(self, value):
+        self.app.settings.setValue("pitch", value)
+        if value == 0:
+            text = tr("Same as original")
+        elif value % 12 == 0:
+            text = tr("{} octave(s)", f"{value // 12:+d}")
+        else:
+            text = tr("{} semitones (beat moves too)", f"{value:+d}")
+        self.pitch_text.setText(text)
 
     def training_card(self):
         hint = label(tr("Xelo studies your voice and sounds much more like you. Add only your "
@@ -187,7 +214,13 @@ class VoicePage(Page, CleanOptions):
                                bool(setting(self.app.settings, "use_model")))
         self.use_model.toggled.connect(
             lambda on: self.app.settings.setValue("use_model", int(on)))
-        return card(hint, self.material, buttons, separator(), self.use_model,
+        self.strength = Segmented(((tr("Normal"), 0), (tr("Intensive"), 1)),
+                                  setting(self.app.settings, "strong"))
+        self.strength.picked.connect(lambda v: self.app.settings.setValue("strong", v))
+        return card(hint, self.material, buttons, separator(),
+                    row(tr("Training"), self.strength,
+                        hint=tr("Intensive: more similar, about 3 times longer.")),
+                    self.use_model,
                     title=tr("Train my voice (most realistic)"))
 
     def add_take(self, source):
@@ -240,12 +273,14 @@ class VoicePage(Page, CleanOptions):
             self, "Xelo", tr("Training can take from a few minutes (NVIDIA card) to hours "
                              "(processor only). Leave the PC on and plugged in. Start now?"))
         if answer == QMessageBox.Yes:
-            self.app.launch({"mode": "train", "options": {}})
+            self.app.launch({"mode": "train", "options": {
+                "strong": bool(setting(self.app.settings, "strong"))}})
 
     def options(self):
         return {**self.clean_values(), "use_model": self.use_model.isChecked(),
                 "clear_words": self.clear_words.isChecked(),
-                "pitch": self.pitch.currentData(),
+                "pitch": "parlato" if self.spoken.isChecked() else str(self.pitch.value()),
+                "word_help": self.word_help.value(),
                 "steps": self.quality.currentData(),
                 "lyrics": self.lyrics.toPlainText()}
 
@@ -448,7 +483,8 @@ class GuidePage(Page):
                 "echo": True, "noise": True, "pitch": "0",
                 "steps": int(self.app.settings.value("steps", 30)), "key": "auto",
                 "use_model": bool(setting(self.app.settings, "use_model")),
-                "clear_words": bool(setting(self.app.settings, "clear_words"))}
+                "clear_words": bool(setting(self.app.settings, "clear_words")),
+                "word_help": setting(self.app.settings, "word_help")}
 
 
 class Main(QMainWindow):

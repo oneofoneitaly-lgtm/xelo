@@ -53,6 +53,7 @@ def main():
     parser.add_argument("--steps", type=int, default=0, help="0 = automatico")
     parser.add_argument("--min-seconds", type=float, default=MIN_SECONDS)
     parser.add_argument("--lang", default="en")
+    parser.add_argument("--strong", action="store_true", help="allenamento intensivo")
     a = parser.parse_args()
     set_language(a.lang)
     paths.prepare_env()
@@ -60,7 +61,7 @@ def main():
 
     import torch
     cuda = torch.cuda.is_available()
-    steps = a.steps or (1000 if cuda else 200)
+    steps = a.steps or ((2500 if cuda else 700) if a.strong else (1000 if cuda else 200))
     repo = paths.seedvc()
     os.chdir(repo)
     sys.path.insert(0, str(repo))

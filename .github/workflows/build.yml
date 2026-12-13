@@ -93,7 +93,7 @@ jobs:
           if (-not (Test-Path C:\xelo\voce\modello.pth)) { exit 1 }
           Get-ChildItem C:\xelo\voce
           $src = (Get-ChildItem C:\xelo\seed-vc\examples\source\*.wav | Select-Object -First 1).FullName
-          @{mode="voice"; input=$src; output_dir="C:\out"; options=@{pitch="0"; steps=4}} | ConvertTo-Json | Set-Content job.json -Encoding utf8NoBOM
+          @{mode="voice"; input=$src; output_dir="C:\out"; options=@{pitch="-7"; steps=4; has_beat=$true}} | ConvertTo-Json | Set-Content job.json -Encoding utf8NoBOM
           & $py C:\xelo\app\worker.py --job job.json | Tee-Object voce.log
           if ($LASTEXITCODE -ne 0) { exit 1 }
           if (-not (Select-String -Path voce.log -Pattern "modello allenato" -Quiet)) { exit 1 }
