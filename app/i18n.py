@@ -220,7 +220,7 @@ STRINGS = {
     'Spoken voice (no beat)': ('Voce parlata (senza beat)', 'Voz hablada (sin beat)', 'Voix parlée (sans beat)', 'Sprechstimme (ohne Beat)'),
     'Lower or higher, one semitone at a time. 12 = one octave.': ("Più sotto o più sopra, un semitono alla volta. 12 = un'ottava.", 'Más grave o agudo, semitono a semitono. 12 = una octava.', 'Plus grave ou aigu, demi-ton par demi-ton. 12 = une octave.', 'Tiefer oder höher in Halbtönen. 12 = eine Oktave.'),
     'Consonant help': ('Aiuto consonanti', 'Ayuda de consonantes', 'Aide aux consonnes', 'Konsonantenhilfe'),
-    'Higher: clearer words. Lower: more your voice.': ('Più alto: parole più chiare. Più basso: più la tua voce.', 'Más alto: palabras más claras. Más bajo: más tu voz.', 'Haut : mots plus clairs. Bas : plus votre voix.', 'Höher: deutlicher. Tiefer: mehr deine Stimme.'),
+    'Shapes your voice on consonants. Only your voice is heard.': ('Modella la tua voce sulle consonanti. Si sente solo la tua voce.', 'Da forma a tu voz en las consonantes. Solo se oye tu voz.', 'Façonne votre voix sur les consonnes. Seule votre voix s\'entend.', 'Formt deine Stimme bei Konsonanten. Man hört nur deine Stimme.'),
     'Same as original': ('Identica', 'Igual', 'Identique', 'Original'),
     '{} octave(s)': ('{} ottava', '{} octava', '{} octave', '{} Oktave'),
     '{} semitones (beat moves too)': ('{} semitoni (si sposta anche il beat)', '{} semitonos (el beat también)', '{} demi-tons (le beat aussi)', '{} Halbtöne (Beat auch)'),

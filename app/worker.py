@@ -166,7 +166,7 @@ class Engine:
                      for i in range(takes)]
             out = clarity.improve(voice, files, self.work / "converted_words.wav",
                                   opts.get("lyrics", ""), semitones(opts),
-                                  float(opts.get("word_help", 60)) / 100)
+                                  float(opts.get("word_help", 70)) / 100)
         return out
 
 

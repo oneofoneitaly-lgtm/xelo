@@ -1,11 +1,12 @@
-"""Parole chiare dopo la conversione.
+"""Parole chiare dopo la conversione, sempre e solo con la voce convertita.
 
 1. Di ogni frase si fanno più tentativi e si tiene quello che si capisce meglio.
-2. Le consonanti (all'inizio e in mezzo alle parole), le parole corte e quelle rimaste
-   deboli si recuperano dalla voce originale, portata alla stessa tonalità.
+2. Sulle consonanti (all'inizio e in mezzo alle parole) e sulle parole deboli la voce
+   convertita viene modellata come l'originale: volume ed equalizzazione, banda per banda.
+   L'audio originale non finisce mai nel risultato, serve solo da guida.
 """
 import numpy as np
-from scipy.signal import butter, sosfiltfilt
+from scipy.signal import butter, istft, sosfiltfilt, stft
 
 import audio_utils as au
 
@@ -27,7 +28,7 @@ def _curve(values, length, sr):
                      values).astype(np.float32)
 
 
-def consonants(want, singing, words):
+def consonants(want, singing, words, hiss=None):
     """Dove stanno le consonanti (un valore 0/1 ogni 20 ms)."""
     marks = np.zeros(len(want), np.float32)
 
@@ -48,13 +49,42 @@ def consonants(want, singing, words):
         # ripartenza dopo una pausa: inizio di parola anche senza il testo
         elif singing[i] and want[i - 3:i].mean() < 0.4 * want[i]:
             mark(i - 2, i + 5)
+    if hiss is not None:  # s, t, f: quasi tutta l'energia è in alto
+        marks[singing & (hiss > 0.6)] = 1.0
     return marks
 
 
-def restore(converted, source, sr, words=(), amount=0.6):
+def shape(out, guide, sr, ratio, mask):
+    """Dà a `out` la forma (energia per banda) che ha `guide` dove mask > 0.
+
+    Cambia solo il volume delle frequenze di `out`: il suono resta quello di `out`.
+    """
+    size, hop = 1024, 256
+    options = dict(fs=sr, nperseg=size, noverlap=size - hop)
+    spectrum = stft(out, **options)[2]
+    target = np.abs(stft(guide, **options)[2]) ** 2
+    have = np.abs(spectrum) ** 2
+    freqs = np.arange(spectrum.shape[0]) * sr / size
+    edges = np.r_[0, np.searchsorted(freqs, np.geomspace(150, min(16000, sr / 2), 22)),
+                  len(freqs)]
+    edges = np.unique(edges)
+    gain = np.ones_like(have, dtype=np.float32)
+    for low, high in zip(edges, edges[1:]):
+        band = np.sqrt((target[low:high].sum(axis=0) * ratio ** 2 + 1e-12)
+                       / (have[low:high].sum(axis=0) + 1e-12))
+        gain[low:high] = np.clip(band, 0.2, 6.0)
+    when = np.interp(np.arange(spectrum.shape[1]) * hop,
+                     np.arange(len(mask)), mask).astype(np.float32)
+    result = istft(spectrum * gain ** when, **options)[1]
+    fixed = np.zeros_like(out)
+    fixed[: min(len(out), len(result))] = result[: len(out)]
+    return fixed
+
+
+def restore(converted, source, sr, words=(), amount=0.7):
     """converted e source: mono, stessa durata e stesso tempo.
 
-    amount (0..1): quanto della voce originale usare sulle consonanti."""
+    amount (0..1): quanto seguire l'originale sulle consonanti."""
     n = min(len(converted), len(source))
     out, src = converted[:n].astype(np.float32), source[:n].astype(np.float32)
     if n < sr // 5:
@@ -71,21 +101,15 @@ def restore(converted, source, sr, words=(), amount=0.6):
     gain = np.convolve(gain, np.ones(3) / 3, mode="same")
     out = out * _curve(gain, n, sr)
 
-    # consonanti senza voce: la parte alta dello spettro torna quella originale
-    sos = butter(4, 2800, "highpass", fs=sr, output="sos")
-    high_src = sosfiltfilt(sos, src).astype(np.float32)
-    high_out = sosfiltfilt(sos, out).astype(np.float32)
-    share = _envelope(high_src, sr) / want
-    consonant = np.where(singing, np.clip((share - 0.45) / 0.3, 0, 1), 0.0)
-    mask = _curve(consonant * 0.85, n, sr)
-    out = out + mask * (high_src * min(ratio, 2.0) - high_out)
     if amount > 0:
-        blend = _curve(consonants(want, singing, words) * amount, n, sr)
-        out = out * (1 - blend) + src * blend * float(np.clip(ratio, 0.5, 2.0))
+        high = sosfiltfilt(butter(4, 2800, "highpass", fs=sr, output="sos"), src)
+        hiss = _envelope(high.astype(np.float32), sr) / want
+        mask = _curve(consonants(want, singing, words, hiss) * amount, n, sr)
+        out = shape(out, src, sr, ratio, mask)
     peak = float(np.abs(out).max())
     if peak > 0.98:
         out *= 0.98 / peak
-    return out
+    return out.astype(np.float32)
 
 
 def shifted(mono, sr, semitones):
@@ -155,7 +179,7 @@ class Listener:
         return [t for i, t in enumerate(best) if t != 0 and (not i or best[i - 1] != t)]
 
 
-def phrases(spans, words, longest=1.6):
+def phrases(spans, words, longest=0.9):
     """Parole vicine unite in frasi brevi: [(inizio, fine, testo)]."""
     out = []
     for (a, b), word in zip(spans, words):
@@ -175,7 +199,7 @@ def segments(listener, heard, source, sr, spans, words):
     return [(a / sr, b / sr, listener.decode(heard, a / sr, b / sr)) for a, b in cuts]
 
 
-def improve(source_path, take_paths, output, text="", semitones=0, amount=0.6):
+def improve(source_path, take_paths, output, text="", semitones=0, amount=0.7):
     data, sr = au.read(source_path)
     source = data.mean(axis=1)
     takes = []

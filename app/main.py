@@ -173,7 +173,7 @@ class VoicePage(Page, CleanOptions):
             row(tr("Clearer words"), self.clear_words,
                 hint=tr("Three attempts for every phrase, keeping the clearest. Slower.")),
             row(tr("Consonant help"), help_text, self.word_help,
-                hint=tr("Higher: clearer words. Lower: more your voice.")),
+                hint=tr("Shapes your voice on consonants. Only your voice is heard.")),
             title=tr("Voice")))
         self.lyrics = QPlainTextEdit()
         self.lyrics.setPlaceholderText(tr("Paste the words here, one line per verse (optional)"))

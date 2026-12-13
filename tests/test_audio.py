@@ -78,7 +78,9 @@ def test_training_clips(tmp_path):
 
 
 def test_clear_words():
-    """Le consonanti tornano, le parti deboli risalgono, l'unione tiene il tentativo scelto."""
+    """Le consonanti tornano, le parti deboli risalgono, l'unione tiene il tentativo scelto.
+
+    E nel risultato non finisce mai l'audio originale."""
     import clarity
     sr = au.SR
     t = np.linspace(0, 1, sr, endpoint=False, dtype="float32")
@@ -87,9 +89,10 @@ def test_clear_words():
     source = np.concatenate([vowel, hiss, vowel])
     # il "convertito" ha perso la consonante e ha la seconda vocale molto più debole
     bad = np.concatenate([vowel, hiss * 0.05, vowel * 0.3])
-    out = clarity.restore(bad, source, sr)
+    out = clarity.restore(bad, source, sr, amount=1.0)
+    assert np.abs(clarity.restore(np.zeros_like(bad), source, sr, amount=1.0)).max() < 1e-3
     mid, last = slice(sr + 2000, sr + sr // 5 - 2000), slice(len(out) - sr // 2, len(out) - 2000)
-    assert np.std(out[mid]) > 4 * np.std(bad[mid])
+    assert np.std(out[mid]) > 3 * np.std(bad[mid])
     assert np.std(out[last]) > 1.8 * np.std(bad[last])
     takes = [np.full(sr * 2, 0.1, "float32"), np.full(sr * 2, 0.5, "float32")]
     joined = clarity.comp(takes, [(0.0, 0.9), (1.1, 2.0)], [0, 1], sr)

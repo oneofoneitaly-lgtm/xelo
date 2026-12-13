@@ -19,7 +19,7 @@ FORMATS = (("WAV", "wav"), ("WAV 16-bit", "wav16"), ("FLAC", "flac"), ("MP3 320 
 DEFAULTS = {"theme": "dark", "scale": 100, "animations": 1, "format": "wav", "steps": 30,
             "style": "Melodic", "mic": "", "device": "auto", "open_done": 0, "sound_done": 1,
             "use_model": 1, "clear_words": 1,
-            "pitch": 0, "word_help": 60, "strong": 0}
+            "pitch": 0, "word_help": 70, "strong": 0}
 
 
 def setting(settings, key):
