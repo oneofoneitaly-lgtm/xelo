@@ -29,6 +29,14 @@ def recordings():
     return home() / "voce" / "registrazioni"
 
 
+def recordings_clean():
+    return home() / "voce" / "registrazioni_pulite"
+
+
+def profile_clean():
+    return home() / "voce" / "la_mia_voce_pulita.wav"
+
+
 def model():
     return home() / "voce" / "modello.pth"
 

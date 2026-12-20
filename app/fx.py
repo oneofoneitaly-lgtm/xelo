@@ -195,6 +195,23 @@ def add_air(x, sr, amount):
     return _board(HighShelfFilter(11000, gain_db=9.0 * k, q=0.7))(x.astype(np.float32), sr)
 
 
+def studio(x, sr, amount=100):
+    """Suono da studio: toglie il "boxy" da stanza piccola, scalda, dà presenza e controlla i picchi."""
+    if amount <= 0:
+        return x
+    from pedalboard import (Compressor, Gain, HighpassFilter, HighShelfFilter, Limiter,
+                            PeakFilter)
+    k = amount / 100
+    x = _board(HighpassFilter(80),
+               PeakFilter(280, gain_db=-3.0 * k, q=0.9),     # fango della stanza
+               PeakFilter(520, gain_db=-2.0 * k, q=1.1),     # effetto scatola
+               PeakFilter(3200, gain_db=2.5 * k, q=0.8),     # presenza
+               HighShelfFilter(10000, gain_db=2.5 * k, q=0.7),
+               Compressor(threshold_db=-22, ratio=2.5, attack_ms=8, release_ms=120),
+               Gain(2.0), Limiter(threshold_db=-1.0))(x.astype(np.float32), sr)
+    return deess(x, sr)
+
+
 def _board(*plugins):
     from pedalboard import Pedalboard
     board = Pedalboard(list(plugins))

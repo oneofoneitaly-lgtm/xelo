@@ -227,6 +227,10 @@ STRINGS = {
     'Intensive': ('Intensivo', 'Intensivo', 'Intensif', 'Intensiv'),
     'Training': ('Allenamento', 'Entrenamiento', 'Entraînement', 'Training'),
     'Intensive: more similar, about 3 times longer.': ('Intensivo: più simile, dura circa 3 volte tanto.', 'Intensivo: más parecido, tarda unas 3 veces más.', 'Intensif : plus ressemblant, environ 3 fois plus long.', 'Intensiv: ähnlicher, etwa 3-mal so lang.'),
+    'Studio sound': ('Suono da studio', 'Sonido de estudio', 'Son de studio', 'Studioklang'),
+    'Studio amount': ('Intensità studio', 'Intensidad de estudio', 'Intensité studio', 'Studio-Stärke'),
+    'Removes room echo and noise, then warms and polishes the voice.': ('Toglie eco della stanza e rumori, poi scalda e rifinisce la voce.', 'Quita el eco de la sala y el ruido, y da calidez a la voz.', "Retire l'écho de la pièce et le bruit, puis réchauffe la voix.", 'Entfernt Raumhall und Rauschen und macht die Stimme wärmer.'),
+    'Cleaning your recordings: {} of {}': ('Pulisco le tue registrazioni: {} di {}', 'Limpiando tus grabaciones: {} de {}', 'Nettoyage de vos enregistrements : {} sur {}', 'Bereinige deine Aufnahmen: {} von {}'),
 }
 
 

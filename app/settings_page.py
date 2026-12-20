@@ -19,7 +19,8 @@ FORMATS = (("WAV", "wav"), ("WAV 16-bit", "wav16"), ("FLAC", "flac"), ("MP3 320 
 DEFAULTS = {"theme": "dark", "scale": 100, "animations": 1, "format": "wav", "steps": 30,
             "style": "Melodic", "mic": "", "device": "auto", "open_done": 0, "sound_done": 1,
             "use_model": 1, "clear_words": 1,
-            "pitch": 0, "word_help": 70, "strong": 0}
+            "pitch": 0, "word_help": 70, "strong": 0,
+            "studio": 1, "studio_amount": 100}
 
 
 def setting(settings, key):
@@ -199,6 +200,8 @@ class SettingsPage(QScrollArea):
             for file in (paths.profile(), paths.model(), paths.model_config(), paths.model_info()):
                 file.unlink(missing_ok=True)
             shutil.rmtree(paths.recordings(), ignore_errors=True)
+            shutil.rmtree(paths.recordings_clean(), ignore_errors=True)
+            paths.profile_clean().unlink(missing_ok=True)
             self.delete.setEnabled(False)
             self.app.voice_changed()
 

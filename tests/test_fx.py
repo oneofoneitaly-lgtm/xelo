@@ -75,3 +75,15 @@ def test_flow_moves_phrases_to_grid():
     assert out.shape == voice.shape and abs(onset - start) > SR * 0.02
     assert fx.apply_flow(voice, SR, beat, "original") is voice
     assert len(fx.apply_flow(voice, SR, beat, "laid")) > len(voice)
+
+
+def test_studio_removes_boxiness():
+    import numpy as np
+    import fx
+    sr = 44100
+    t = np.linspace(0, 1, sr, endpoint=False, dtype="float32")
+    boxy = 0.2 * np.sin(2 * np.pi * 300 * t) + 0.1 * np.sin(2 * np.pi * 3200 * t)
+    out = fx.studio(boxy[:, None], sr)[:, 0]
+    spec_in, spec_out = np.abs(np.fft.rfft(boxy)), np.abs(np.fft.rfft(out))
+    ratio = (spec_out[3200] / spec_out[300]) / (spec_in[3200] / spec_in[300])
+    assert ratio > 1.8 and np.abs(out).max() <= 1.0

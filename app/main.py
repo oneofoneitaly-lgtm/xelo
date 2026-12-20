@@ -165,6 +165,17 @@ class VoicePage(Page, CleanOptions):
         self.clear_words = check("", bool(setting(self.app.settings, "clear_words")))
         self.clear_words.toggled.connect(
             lambda on: self.app.settings.setValue("clear_words", int(on)))
+        self.studio = check("", bool(setting(self.app.settings, "studio")))
+        self.studio.toggled.connect(lambda on: self.app.settings.setValue("studio", int(on)))
+        self.studio_amount = QSlider(Qt.Horizontal)
+        self.studio_amount.setRange(0, 100)
+        self.studio_amount.setFixedWidth(220)
+        studio_text = label("", "muted", wrap=False)
+        studio_text.setFixedWidth(46)
+        self.studio_amount.valueChanged.connect(lambda v: (
+            studio_text.setText(f"{v}%"), self.app.settings.setValue("studio_amount", v)))
+        self.studio_amount.setValue(setting(self.app.settings, "studio_amount"))
+        studio_text.setText(f"{self.studio_amount.value()}%")
         self.box.addWidget(card(
             row(tr("Key"), self.pitch_text, self.pitch,
                 hint=tr("Lower or higher, one semitone at a time. 12 = one octave.")),
@@ -172,6 +183,9 @@ class VoicePage(Page, CleanOptions):
             row(tr("Quality"), self.quality),
             row(tr("Clearer words"), self.clear_words,
                 hint=tr("Three attempts for every phrase, keeping the clearest. Slower.")),
+            row(tr("Studio sound"), self.studio,
+                hint=tr("Removes room echo and noise, then warms and polishes the voice.")),
+            row(tr("Studio amount"), studio_text, self.studio_amount),
             row(tr("Consonant help"), help_text, self.word_help,
                 hint=tr("Shapes your voice on consonants. Only your voice is heard.")),
             title=tr("Voice")))
@@ -251,6 +265,8 @@ class VoicePage(Page, CleanOptions):
         answer = QMessageBox.question(self, "Xelo", tr("Remove all the training recordings?"))
         if answer == QMessageBox.Yes:
             shutil.rmtree(paths.recordings(), ignore_errors=True)
+            shutil.rmtree(paths.recordings_clean(), ignore_errors=True)
+            paths.profile_clean().unlink(missing_ok=True)
             self.update_profile()
 
     def minutes(self):
@@ -280,7 +296,8 @@ class VoicePage(Page, CleanOptions):
         return {**self.clean_values(), "use_model": self.use_model.isChecked(),
                 "clear_words": self.clear_words.isChecked(),
                 "pitch": "parlato" if self.spoken.isChecked() else str(self.pitch.value()),
-                "word_help": self.word_help.value(),
+                "word_help": self.word_help.value(), "studio": self.studio.isChecked(),
+                "studio_amount": self.studio_amount.value(),
                 "steps": self.quality.currentData(),
                 "lyrics": self.lyrics.toPlainText()}
 
@@ -484,7 +501,9 @@ class GuidePage(Page):
                 "steps": int(self.app.settings.value("steps", 30)), "key": "auto",
                 "use_model": bool(setting(self.app.settings, "use_model")),
                 "clear_words": bool(setting(self.app.settings, "clear_words")),
-                "word_help": setting(self.app.settings, "word_help")}
+                "word_help": setting(self.app.settings, "word_help"),
+                "studio": bool(setting(self.app.settings, "studio")),
+                "studio_amount": setting(self.app.settings, "studio_amount")}
 
 
 class Main(QMainWindow):

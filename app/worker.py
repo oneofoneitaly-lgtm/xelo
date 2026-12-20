@@ -13,6 +13,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import audio_utils as au  # noqa: E402
+import fx  # noqa: E402
 import paths  # noqa: E402
 from i18n import note, set_language, tr  # noqa: E402
 
@@ -145,9 +146,25 @@ class Engine:
                 voice = lyrics.apply(voice, self.work / "converted_clear.wav", spans, 0.8)
         return {tr("Your voice"): voice, **self.mix(voice, beat_file, opts)}
 
+    def studio(self, voice, opts):
+        """Voce convertita: via l'eco di stanza e i fruscii, poi suono da studio."""
+        emit("step", text=tr("Studio sound"))
+        current = voice
+        for i, key in enumerate(("echo", "noise")):
+            short = self.work / f"s{i}.wav"
+            shutil.copy(current, short)
+            current = self.run_model(key, short)["dry"]
+        data, sr = au.read(current)
+        data = fx.studio(data, sr, float(opts.get("studio_amount", 100)))
+        out = self.work / "studio.wav"
+        au.write(out, data, sr)
+        return out
+
     def convert(self, voice, profile, opts):
         emit("step", text=tr("Turning it into your voice (same flow and melody)"))
         out = self.work / "converted.wav"
+        if paths.profile_clean().is_file() and opts.get("use_model", True):
+            profile = paths.profile_clean()  # riferimento senza eco di stanza
         clear = opts.get("clear_words", True)
         takes = 3 if clear else 1
         cmd = [str(paths.python("voce")), str(Path(__file__).parent / "voice.py"),
@@ -167,6 +184,8 @@ class Engine:
             out = clarity.improve(voice, files, self.work / "converted_words.wav",
                                   opts.get("lyrics", ""), semitones(opts),
                                   float(opts.get("word_help", 70)) / 100)
+        if opts.get("studio", True):
+            out = self.studio(out, opts)
         return out
 
 
@@ -211,10 +230,35 @@ def unique_dir(base, name):
     return target
 
 
+def clean_recordings():
+    """Toglie eco e rumore dalle registrazioni (una volta sola per ognuna)."""
+    folder = paths.recordings_clean()
+    folder.mkdir(parents=True, exist_ok=True)
+    todo = [f for f in sorted(paths.recordings().glob("*.wav"))
+            if not (folder / f.name).is_file()]
+    for number, file in enumerate(todo, 1):
+        emit("step", text=tr("Cleaning your recordings: {} of {}", number, len(todo)))
+        with tempfile.TemporaryDirectory(prefix="xelo_", ignore_cleanup_errors=True) as tmp:
+            engine = Engine(tmp)
+            short = Path(tmp) / "r.wav"
+            shutil.copy(file, short)
+            data, sr = au.read(engine.clean(short, {"echo": True, "noise": True}))
+            au.write(folder / file.name, data, sr)
+    # il riferimento di 12 secondi: dalla prima registrazione pulita
+    first = next(iter(sorted(folder.glob("*.wav"))), None)
+    if first and not paths.profile_clean().is_file():
+        data, sr = au.read(first)
+        au.write(paths.profile_clean(), au.voice_reference(data, sr, 12), sr)
+
+
 def train(job):
     opts = job.get("options", {})
+    data_folder = paths.recordings()
+    if opts.get("clean_training", True):
+        clean_recordings()
+        data_folder = paths.recordings_clean()
     cmd = [str(paths.python("voce")), str(Path(__file__).parent / "train.py"),
-           "--data", str(paths.recordings()), "--lang", job.get("lang", "en"),
+           "--data", str(data_folder), "--lang", job.get("lang", "en"),
            "--steps", str(int(opts.get("steps", 0))),
            "--min-seconds", str(opts.get("min_seconds", 60))]
     if opts.get("strong"):
